@@ -7,6 +7,7 @@ from alembic import context
 
 from app.core.config import settings
 from app.db.base import Base
+import app.models  # noqa: F401  (registra las tablas en Base.metadata)
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -20,8 +21,8 @@ config.set_main_option("sqlalchemy.url", settings.database_url)
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Los modelos ORM se irán incorporando en las épicas de desarrollo.
-# Mientras no existan, autogenerate no debe producir cambios de esquema.
+# Los modelos ORM se incorporan de uno en uno (modelo de datos v0.6).
+# app.models los importa todos para que autogenerate los vea.
 target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,
