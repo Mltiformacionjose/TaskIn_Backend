@@ -1,10 +1,11 @@
-﻿"""Modelos ORM de SQLAlchemy (modelo de datos v0.6).
+"""Modelos ORM de SQLAlchemy (modelo de datos v0.6).
 
 Se importan aquí para que Base.metadata conozca todas las tablas.
-Se añaden de una en una; user_sessions espera a ADR-0008.
+user_sessions espera a ADR-0008.
 """
 
+from app.models.task import Task
 from app.models.task_list import TaskList
 from app.models.user import User
 
-__all__ = ["TaskList", "User"]
+__all__ = ["Task", "TaskList", "User"]

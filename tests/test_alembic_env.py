@@ -17,4 +17,8 @@ def test_alembic_env_imports_the_models() -> None:
 def test_models_package_registers_every_model() -> None:
     import app.models  # noqa: F401
 
-    assert set(Base.metadata.tables) == {"users", "task_lists"}
+    assert set(Base.metadata.tables) == {
+        "users",
+        "task_lists",
+        "tasks",
+    }
