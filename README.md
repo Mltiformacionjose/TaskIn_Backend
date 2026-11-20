@@ -2,7 +2,7 @@
 
 TaskIn es una aplicación web de gestión de tareas y listas personales y compartidas. Este repositorio contiene el **backend**: la API, la lógica de negocio y el acceso a datos. El frontend vive en otro repositorio y se comunica con este por HTTP; **nunca accede directamente a PostgreSQL**.
 
-> **Estado real (2026-11-19):** solo hay infraestructura. Existen la aplicación FastAPI vacía, la configuración, la conexión a PostgreSQL, Alembic sin migraciones y pruebas de infraestructura. **No hay endpoints, modelos ni autenticación.** El modelo de datos v0.6 (7 tablas) es **definitivo** y está en `Nexora-Documentation/11-backend/database/`; se va a implementar paso a paso.
+> **Estado real (2026-11-20):** hay infraestructura y modelos ORM. Existen la aplicación FastAPI vacía, la configuración, la conexión a PostgreSQL, Alembic sin migraciones, los modelos ORM de 6 de las 7 tablas del modelo de datos v0.6 (**definitivo**, en `Nexora-Documentation/11-backend/database/`) y sus pruebas. `user_sessions` espera a ADR-0008. **No hay endpoints ni autenticación.**
 >
 > El nombre del proyecto es TaskIn (ADR-0012). Las bases `nexora_dev` y `nexora_test` y el rol `nexora` conservan su nombre: son del entorno local.
 
@@ -75,7 +75,8 @@ Alembic está configurado (toma la URL de `DATABASE_URL`) pero `alembic/versions
 
 ```
 app/        main.py, core/ (config, errores, seguridad), db/ (base, sesión, comprobaciones)
-            models/ routers/ schemas/ services/ dependencies/  (vacíos, previstos)
+            models/ (users, task_lists, tasks, task_assignees, invitations, notifications)
+            routers/ schemas/ services/ dependencies/  (vacíos, previstos)
 alembic/    configuración de migraciones (sin versiones)
 tests/      pruebas (unitarias, integración, Gherkin de infraestructura)
 ```
