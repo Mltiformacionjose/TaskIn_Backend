@@ -4,6 +4,7 @@ Se importan aquí para que Base.metadata conozca todas las tablas.
 Se añaden de una en una; user_sessions espera a ADR-0008.
 """
 
+from app.models.task_list import TaskList
 from app.models.user import User
 
-__all__ = ["User"]
+__all__ = ["TaskList", "User"]
