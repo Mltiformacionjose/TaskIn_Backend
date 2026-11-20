@@ -23,4 +23,5 @@ def test_models_package_registers_every_model() -> None:
         "tasks",
         "task_assignees",
         "invitations",
+        "notifications",
     }
