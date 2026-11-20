@@ -5,7 +5,8 @@ user_sessions espera a ADR-0008.
 """
 
 from app.models.task import Task
+from app.models.task_assignee import TaskAssignee
 from app.models.task_list import TaskList
 from app.models.user import User
 
-__all__ = ["Task", "TaskList", "User"]
+__all__ = ["Task", "TaskAssignee", "TaskList", "User"]

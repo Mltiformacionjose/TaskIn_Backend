@@ -21,4 +21,5 @@ def test_models_package_registers_every_model() -> None:
         "users",
         "task_lists",
         "tasks",
+        "task_assignees",
     }
