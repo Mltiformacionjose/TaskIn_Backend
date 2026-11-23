@@ -64,7 +64,7 @@ def test_constraint_and_index_names_match_the_reference_sql() -> None:
     assert indexes == {"uq_users_username": True, "uq_users_email": True}
 
 
-# ---------- Comportamiento en PostgreSQL (nexora_test, esquema temporal)
+# ---------- Comportamiento en PostgreSQL (taskin_test, esquema temporal)
 
 
 @pytest.mark.integration

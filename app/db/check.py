@@ -25,7 +25,7 @@ def main() -> int:
     parser.add_argument(
         "--test",
         action="store_true",
-        help="Comprueba TEST_DATABASE_URL (nexora_test) en lugar de DATABASE_URL.",
+        help="Comprueba TEST_DATABASE_URL (taskin_test) en lugar de DATABASE_URL.",
     )
     args = parser.parse_args()
 

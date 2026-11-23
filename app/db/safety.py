@@ -28,7 +28,7 @@ def assert_safe_test_database(
 ) -> None:
     """Valida las protecciones obligatorias de la base de pruebas.
 
-    - El nombre exacto debe ser ``nexora_test``.
+    - El nombre exacto debe ser ``taskin_test``.
     - No puede ser una de las bases reservadas (fijas o de DATABASE_DENYLIST).
     - Debe ser distinta de la base de desarrollo.
     """

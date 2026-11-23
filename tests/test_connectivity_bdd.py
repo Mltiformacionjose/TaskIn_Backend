@@ -19,7 +19,7 @@ def postgresql_is_available(test_engine: object) -> None:
 
 @given("el backend tiene configurada una conexión válida")
 def backend_has_a_valid_connection(test_database_url: str) -> None:
-    assert database_name(test_database_url) == "nexora_test"
+    assert database_name(test_database_url) == "taskin_test"
 
 
 @pytest.fixture()

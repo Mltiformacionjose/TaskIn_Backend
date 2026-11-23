@@ -19,7 +19,7 @@ def test_database_url() -> str:
     if not url:
         pytest.fail(
             "TEST_DATABASE_URL no está configurada. Copia .env.example "
-            "a .env y apunta a nexora_test."
+            "a .env y apunta a taskin_test."
         )
     try:
         assert_safe_test_database(url, settings.database_url)
@@ -30,7 +30,7 @@ def test_database_url() -> str:
 
 @pytest.fixture(scope="session")
 def test_engine(test_database_url: str) -> Generator[Engine, None, None]:
-    """Engine de integración ligado exclusivamente a nexora_test."""
+    """Engine de integración ligado exclusivamente a taskin_test."""
     engine = create_database_engine(test_database_url)
     try:
         yield engine
@@ -63,7 +63,7 @@ def bdd_context() -> dict[str, object]:
 
 @pytest.fixture(scope="session")
 def model_schema(test_engine: Engine) -> Generator[Engine, None, None]:
-    """Crea las tablas de los modelos en un esquema temporal de nexora_test.
+    """Crea las tablas de los modelos en un esquema temporal de taskin_test.
 
     Así las pruebas de modelos no dependen de las migraciones ni dejan
     tablas en el esquema public. El esquema se borra siempre al terminar.

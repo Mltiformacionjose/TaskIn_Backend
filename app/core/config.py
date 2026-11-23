@@ -10,7 +10,7 @@ from sqlalchemy.exc import ArgumentError
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 ENV_FILE = BACKEND_DIR / ".env"
 
-TEST_DATABASE_NAME = "nexora_test"
+TEST_DATABASE_NAME = "taskin_test"
 
 # Bases que nunca se usan, en cualquier equipo. Cada desarrollador puede
 # bloquear otras bases de su entorno local con DATABASE_DENYLIST en .env
@@ -78,7 +78,7 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_test_database(self) -> "Settings":
-        """La base de pruebas debe ser nexora_test y no coincidir con desarrollo."""
+        """La base de pruebas debe ser taskin_test y no coincidir con desarrollo."""
         if self.test_database_url is None:
             return self
 

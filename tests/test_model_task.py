@@ -80,7 +80,7 @@ def test_updated_at_is_refreshed_on_orm_updates() -> None:
     assert TABLE.columns["updated_at"].onupdate is not None
 
 
-# ---------- Comportamiento en PostgreSQL (nexora_test, esquema temporal)
+# ---------- Comportamiento en PostgreSQL (taskin_test, esquema temporal)
 
 
 @pytest.mark.integration

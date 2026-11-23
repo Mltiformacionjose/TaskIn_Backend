@@ -15,8 +15,8 @@ from app.db.health import check_database_connection, verify_engine_connection
 from app.db.safety import UnsafeDatabaseError, assert_safe_test_database
 from app.db.session import create_database_engine, get_db
 
-DEV_URL = "postgresql+psycopg://nexora@localhost:5432/nexora_dev"
-TEST_URL = "postgresql+psycopg://nexora@localhost:5432/nexora_test"
+DEV_URL = "postgresql+psycopg://taskin@localhost:5432/taskin_dev"
+TEST_URL = "postgresql+psycopg://taskin@localhost:5432/taskin_test"
 
 
 class FakeSession:
@@ -64,13 +64,13 @@ def test_get_db_rolls_back_and_closes_on_error(
 
 @pytest.mark.integration
 def test_engine_can_connect_and_run_select_one(test_engine: Any) -> None:
-    assert test_engine.url.database == "nexora_test"
+    assert test_engine.url.database == "taskin_test"
     assert verify_engine_connection(test_engine) is True
 
 
 @pytest.mark.integration
 def test_session_can_run_select_one(test_session: Any) -> None:
-    assert test_session.get_bind().url.database == "nexora_test"
+    assert test_session.get_bind().url.database == "taskin_test"
     assert check_database_connection(test_session) is True
 
 
@@ -100,7 +100,7 @@ def test_session_factory_opens_and_closes_a_session(test_session_factory: Any) -
 
 def test_connection_failure_is_controlled_and_does_not_leak_details() -> None:
     failing_engine = create_database_engine(
-        "postgresql+psycopg://nexora@127.0.0.1:1/nexora_test",
+        "postgresql+psycopg://taskin@127.0.0.1:1/taskin_test",
     )
     try:
         with pytest.raises(DatabaseConnectionError) as error:
@@ -110,7 +110,7 @@ def test_connection_failure_is_controlled_and_does_not_leak_details() -> None:
 
     message = str(error.value)
     assert "postgresql" not in message.lower()
-    assert "nexora" not in message.lower()
+    assert "taskin" not in message.lower()
     assert "127.0.0.1" not in message
 
 
@@ -118,14 +118,14 @@ def test_engine_refuses_reserved_databases() -> None:
     for database in sorted(FORBIDDEN_DATABASE_NAMES):
         with pytest.raises(ValueError):
             create_database_engine(
-                f"postgresql+psycopg://nexora@localhost:5432/{database}"
+                f"postgresql+psycopg://taskin@localhost:5432/{database}"
             )
 
 
 def test_engine_refuses_databases_of_the_local_denylist() -> None:
     with pytest.raises(ValueError):
         create_database_engine(
-            "postgresql+psycopg://nexora@localhost:5432/otra_base",
+            "postgresql+psycopg://taskin@localhost:5432/otra_base",
             forbidden=frozenset({"otra_base"}),
         )
 
@@ -135,11 +135,11 @@ def test_guard_rejects_databases_of_the_local_denylist() -> None:
         assert_safe_test_database(
             TEST_URL,
             DEV_URL,
-            forbidden=frozenset({"nexora_test"}),
+            forbidden=frozenset({"taskin_test"}),
         )
 
 
-def test_guard_accepts_nexora_test() -> None:
+def test_guard_accepts_taskin_test() -> None:
     assert_safe_test_database(TEST_URL, DEV_URL)
 
 
@@ -147,7 +147,7 @@ def test_guard_accepts_nexora_test() -> None:
 def test_guard_rejects_reserved_databases(database: str) -> None:
     with pytest.raises(UnsafeDatabaseError):
         assert_safe_test_database(
-            f"postgresql+psycopg://nexora@localhost:5432/{database}",
+            f"postgresql+psycopg://taskin@localhost:5432/{database}",
             DEV_URL,
         )
 
@@ -155,7 +155,7 @@ def test_guard_rejects_reserved_databases(database: str) -> None:
 def test_guard_rejects_a_test_database_with_another_name() -> None:
     with pytest.raises(UnsafeDatabaseError):
         assert_safe_test_database(
-            "postgresql+psycopg://nexora@localhost:5432/nexora_test_extra",
+            "postgresql+psycopg://taskin@localhost:5432/taskin_test_extra",
             DEV_URL,
         )
 
