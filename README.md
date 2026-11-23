@@ -2,9 +2,9 @@
 
 TaskIn es una aplicación web de gestión de tareas y listas personales y compartidas. Este repositorio contiene el **backend**: la API, la lógica de negocio y el acceso a datos. El frontend vive en otro repositorio y se comunica con este por HTTP; **nunca accede directamente a PostgreSQL**.
 
-> **Estado real (2026-11-20):** hay infraestructura y modelos ORM. Existen la aplicación FastAPI vacía, la configuración, la conexión a PostgreSQL, Alembic sin migraciones, los modelos ORM de 6 de las 7 tablas del modelo de datos v0.6 (**definitivo**, en `Nexora-Documentation/11-backend/database/`) y sus pruebas. `user_sessions` espera a ADR-0008. **No hay endpoints ni autenticación.**
+> **Estado real (2026-11-23):** hay infraestructura, modelos ORM y la primera migración. Existen la aplicación FastAPI vacía, la configuración, la conexión a PostgreSQL, la migración `0001` de Alembic, los modelos ORM de 6 de las 7 tablas del modelo de datos v0.6 (**definitivo**, en `Nexora-Documentation/11-backend/database/`) y sus pruebas. `user_sessions` espera a ADR-0008. **No hay endpoints ni autenticación.**
 >
-> El nombre del proyecto es TaskIn (ADR-0012). Las bases `nexora_dev` y `nexora_test` y el rol `nexora` conservan su nombre: son del entorno local.
+> El nombre del proyecto es TaskIn (ADR-0012). Las bases locales son `taskin_dev` y `taskin_test` y el rol es `taskin`.
 
 ## Responsabilidad
 
@@ -17,7 +17,7 @@ Python, FastAPI 0.162.7, Uvicorn 0.54.0, SQLAlchemy 2.1.8, Psycopg 3.3.9, Alembi
 ## Requisitos previos
 
 - Python 3 reciente (el proyecto se ha usado con Python 3.14; la versión mínima no está documentada).
-- PostgreSQL 18 en marcha con dos bases vacías: una de desarrollo y `nexora_test` para pruebas.
+- PostgreSQL 18 en marcha con dos bases vacías: `taskin_dev` para desarrollo y `taskin_test` para pruebas.
 - Un rol de base de datos con permisos sobre ambas bases (sin privilegios de superusuario).
 
 ## Instalación (PowerShell, desde esta carpeta)
@@ -35,7 +35,7 @@ Copia `.env.example` a `.env` y sustituye los marcadores. **Nunca subas `.env` n
 | Variable | Obligatoria | Descripción |
 |---|---|---|
 | `DATABASE_URL` | Sí | `postgresql+psycopg://USUARIO:CLAVE@host:puerto/base_de_desarrollo` |
-| `TEST_DATABASE_URL` | Solo para pruebas de integración | Debe apuntar exactamente a la base `nexora_test` y ser distinta de `DATABASE_URL` |
+| `TEST_DATABASE_URL` | Solo para pruebas de integración | Debe apuntar exactamente a la base `taskin_test` y ser distinta de `DATABASE_URL` |
 | `FRONTEND_ORIGIN` | No (por defecto `http://localhost:3000`) | Origen del frontend; aún no se usa en CORS |
 | `DATABASE_DENYLIST` | No | Otras bases de tu equipo que TaskIn nunca debe usar, separadas por comas (por ejemplo, las de otros proyectos). `postgres` siempre está bloqueada. Si una URL apunta a una de ellas, la aplicación no arranca |
 
@@ -69,7 +69,16 @@ Detalle en TESTING_BACKEND (`Nexora-Documentation/11-backend/TESTING_BACKEND.md`
 
 ## Migraciones
 
-Alembic está configurado (toma la URL de `DATABASE_URL`) pero `alembic/versions/` aún está vacío. La primera migración se creará a partir del modelo definitivo (DATABASE_DESIGN, `Nexora-Documentation/11-backend/DATABASE_DESIGN.md`).
+Alembic toma la URL de `DATABASE_URL`. La migración `0001` crea las seis tablas de los modelos ORM (modelo definitivo, DATABASE_DESIGN, `Nexora-Documentation/11-backend/DATABASE_DESIGN.md`); `tests/test_migrations.py` comprueba en un esquema temporal de `taskin_test` que crea lo mismo que los modelos y que se puede deshacer.
+
+```powershell
+python -m alembic upgrade head    # aplica las migraciones a DATABASE_URL
+python -m alembic current         # revisión aplicada (0001 (head))
+python -m alembic check           # "No new upgrade operations detected."
+python -m alembic downgrade base  # deshace todo (borra las tablas y sus datos)
+```
+
+Las pruebas no usan las migraciones: crean las tablas en esquemas temporales de `taskin_test`.
 
 ## Estructura del proyecto
 
@@ -77,7 +86,7 @@ Alembic está configurado (toma la URL de `DATABASE_URL`) pero `alembic/versions
 app/        main.py, core/ (config, errores, seguridad), db/ (base, sesión, comprobaciones)
             models/ (users, task_lists, tasks, task_assignees, invitations, notifications)
             routers/ schemas/ services/ dependencies/  (vacíos, previstos)
-alembic/    configuración de migraciones (sin versiones)
+alembic/    configuración y migraciones (versions/0001_create_initial_tables.py)
 tests/      pruebas (unitarias, integración, Gherkin de infraestructura)
 ```
 
