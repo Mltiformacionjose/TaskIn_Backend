@@ -96,3 +96,46 @@ def model_session(model_schema: Engine) -> Generator[Session, None, None]:
         session.close()
         transaction.rollback()
         connection.close()
+
+
+@pytest.fixture()
+def api(model_session: Session) -> Generator["ApiPeople", None, None]:
+    """Aplicación real sobre model_session y personas con la sesión iniciada.
+
+    ``api.person("ana")`` registra a «ana» por la API, inicia sesión y
+    devuelve un TestClient con su cookie (y la cabecera Origin del frontend).
+    ``api.anonymous()`` devuelve un cliente sin sesión.
+    """
+    from fastapi.testclient import TestClient
+
+    from app.db.session import get_db
+    from app.main import app
+    from app.models import User
+
+    def override_get_db() -> Generator[Session, None, None]:
+        yield model_session
+
+    class ApiPeople:
+        def anonymous(self) -> TestClient:
+            return TestClient(app, headers={"Origin": settings.frontend_origin})
+
+        def person(self, name: str) -> TestClient:
+            client = self.anonymous()
+            password = f"{name}-contraseña-larga"
+            email = f"{name}@example.com"
+            response = client.post(
+                "/api/v1/auth/register",
+                json={"username": name, "email": email, "password": password},
+            )
+            assert response.status_code == 201, response.text
+            response = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+            assert response.status_code == 200, response.text
+            client.user_id = response.json()["id"]
+            client.user = model_session.get(User, client.user_id)
+            return client
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        yield ApiPeople()
+    finally:
+        app.dependency_overrides.pop(get_db, None)
