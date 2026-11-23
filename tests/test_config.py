@@ -23,6 +23,7 @@ def clean_database_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         "DATABASE_URL",
         "TEST_DATABASE_URL",
         "FRONTEND_ORIGIN",
+        "COOKIE_SECURE",
         "DATABASE_DENYLIST",
     ):
         monkeypatch.delenv(variable, raising=False)
@@ -59,6 +60,15 @@ def test_settings_reads_database_urls(monkeypatch: pytest.MonkeyPatch) -> None:
     assert configured.database_url == DEV_URL
     assert configured.test_database_url == TEST_URL
     assert configured.frontend_origin == "http://localhost:3000"
+    assert configured.cookie_secure is False
+
+
+def test_cookie_secure_can_be_enabled_for_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configured = build_settings(monkeypatch, DATABASE_URL=DEV_URL, COOKIE_SECURE="true")
+
+    assert configured.cookie_secure is True
 
 
 def test_database_url_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
