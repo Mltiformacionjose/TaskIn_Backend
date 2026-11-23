@@ -1,0 +1,93 @@
+"""Listas: crear, ver, listar con resumen, borrar y ver miembros.
+
+Reglas (modelo v0.6 y NEX-DOC-001):
+- Solo los miembros ven una lista (regla 3); para el resto, 404.
+- Quien crea una lista es su propietario; una lista nueva nunca es la lista
+  por defecto (RF-08, RF-09).
+- Solo el propietario borra la lista; «Mis tareas» no se borra (regla 2,
+  RF-17). Borrar es definitivo: la base borra en cascada tareas,
+  responsables, invitaciones y avisos.
+"""
+
+from sqlalchemy import delete, func, literal, select
+from sqlalchemy.orm import Session
+
+from app.core.errors import ApiError
+from app.models import Invitation, Task, TaskList, User
+from app.schemas.lists import ListCreateIn, ListOut, ListSummaryOut, MemberOut
+from app.services.access import get_list_for_member, member_clause, require_owner
+
+
+def create_list(db: Session, user: User, data: ListCreateIn) -> TaskList:
+    task_list = TaskList(
+        name=data.name,
+        description=data.description,
+        list_type=data.list_type,
+        owner_id=user.id,
+        is_default=False,
+    )
+    db.add(task_list)
+    db.commit()
+    return task_list
+
+
+def list_summaries(db: Session, user: User) -> list[ListSummaryOut]:
+    """Listas de las que la persona es miembro, con sus recuentos (WF-002).
+
+    Primero «Mis tareas»; después, de la más antigua a la más reciente.
+    """
+    task_count = (
+        select(func.count()).where(Task.list_id == TaskList.id).scalar_subquery()
+    )
+    done_count = (
+        select(func.count())
+        .where(Task.list_id == TaskList.id, Task.status == "done")
+        .scalar_subquery()
+    )
+    accepted_count = (
+        select(func.count())
+        .where(Invitation.list_id == TaskList.id, Invitation.status == "accepted")
+        .scalar_subquery()
+    )
+    rows = db.execute(
+        select(
+            TaskList,
+            task_count.label("task_count"),
+            done_count.label("done_count"),
+            (literal(1) + accepted_count).label("member_count"),
+        )
+        .where(member_clause(user.id))
+        .order_by(TaskList.is_default.desc(), TaskList.created_at, TaskList.id)
+    ).all()
+    return [
+        ListSummaryOut(
+            **ListOut.model_validate(row.TaskList).model_dump(),
+            task_count=row.task_count,
+            done_count=row.done_count,
+            member_count=row.member_count,
+        )
+        for row in rows
+    ]
+
+
+def members(db: Session, task_list: TaskList) -> list[MemberOut]:
+    """Propietario primero; después, quienes aceptaron, por orden de aceptación."""
+    owner = db.get(User, task_list.owner_id)
+    accepted = db.execute(
+        select(User.id, User.username)
+        .join(Invitation, Invitation.invited_user_id == User.id)
+        .where(Invitation.list_id == task_list.id, Invitation.status == "accepted")
+        .order_by(Invitation.responded_at, Invitation.id)
+    ).all()
+    return [MemberOut(user_id=owner.id, username=owner.username, is_owner=True)] + [
+        MemberOut(user_id=row.id, username=row.username, is_owner=False) for row in accepted
+    ]
+
+
+def delete_list(db: Session, user: User, list_id: int) -> None:
+    task_list = get_list_for_member(db, list_id, user)
+    require_owner(task_list, user, "eliminarla")
+    if task_list.is_default:
+        raise ApiError(409, "default_list", "La lista «Mis tareas» no se puede eliminar.")
+    db.execute(delete(TaskList).where(TaskList.id == task_list.id))
+    db.commit()
