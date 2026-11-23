@@ -1,7 +1,7 @@
 """Crea las tablas del modelo de datos v0.6 (definitivo).
 
 Seis de las siete tablas: users, task_lists, tasks, task_assignees,
-invitations y notifications. user_sessions espera a ADR-0008. Generada con
+invitations y notifications. user_sessions la crea la 0002. Generada con
 autogenerate desde los modelos ORM; la prueba tests/test_migrations.py
 comprueba que el resultado coincide con ellos.
 
