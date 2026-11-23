@@ -2,7 +2,7 @@
 
 TaskIn es una aplicación web de gestión de tareas y listas personales y compartidas. Este repositorio contiene el **backend**: la API, la lógica de negocio y el acceso a datos. El frontend vive en otro repositorio y se comunica con este por HTTP; **nunca accede directamente a PostgreSQL**.
 
-> **Estado real (2026-11-23):** hay infraestructura, modelos ORM y la primera migración. Existen la aplicación FastAPI vacía, la configuración, la conexión a PostgreSQL, las migraciones `0001` y `0002` de Alembic, los modelos ORM de las 7 tablas del modelo de datos v0.6 (**definitivo**, en `Nexora-Documentation/11-backend/database/`) y sus pruebas. Las sesiones siguen ADR-0008 (Aceptada): cookie opaca y tabla `user_sessions`. **No hay endpoints ni autenticación todavía.**
+> **Estado real (2026-11-23):** hay infraestructura, modelos ORM, migraciones y las **cuentas** (registro, acceso, cierre de sesión, perfil, ajustes y recuperación de contraseña). Existen la aplicación FastAPI con el router `/api/v1`, CORS, CSRF y el formato de error único, la configuración, la conexión a PostgreSQL, las migraciones `0001` y `0002` de Alembic, los modelos ORM de las 7 tablas del modelo de datos v0.6 (**definitivo**, en `Nexora-Documentation/11-backend/database/`) y sus pruebas. Las sesiones siguen ADR-0008 (Aceptada): cookie opaca y tabla `user_sessions`. Endpoints: 8 de los 27 del contrato (`/auth/*` y `/me`); faltan listas, tareas, invitaciones, avisos y dashboard.
 >
 > El nombre del proyecto es TaskIn (ADR-0012). Las bases locales son `taskin_dev` y `taskin_test` y el rol es `taskin`.
 
@@ -56,7 +56,7 @@ python -m app.db.check --test   # base de pruebas
 python -m uvicorn app.main:app --reload
 ```
 
-La aplicación arranca, pero **no expone rutas propias**. Por defecto FastAPI publica la documentación interactiva en `/docs` y `/openapi.json`; el contrato HTTP definitivo está pendiente (ver API_CONTRACT (`Nexora-Documentation/11-backend/API_CONTRACT.md`)).
+La API queda en `http://localhost:8000/api/v1` (la que espera el frontend) y la documentación interactiva en `/docs` y `/openapi.json`, que es la fuente técnica del contrato (ADR-0009; guía en `Nexora-Documentation/11-backend/API_CONTRACT.md`). Las peticiones que cambian datos deben llevar la cabecera `Origin` igual a `FRONTEND_ORIGIN` (protección CSRF): desde `/docs` darán 403. Mientras no haya proveedor de correo, el enlace de recuperación de contraseña aparece en la consola del servidor.
 
 ## Pruebas
 
