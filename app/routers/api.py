@@ -6,4 +6,8 @@ medida que se implementa.
 
 from fastapi import APIRouter
 
+from app.routers import auth, me
+
 api_router = APIRouter()
+api_router.include_router(auth.router)
+api_router.include_router(me.router)
