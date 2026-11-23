@@ -1,1 +1,1 @@
-﻿"""Dependencias reutilizables de FastAPI (pendientes de implementación)."""
+"""Dependencias reutilizables de FastAPI: sesión de base de datos y usuario autenticado."""
