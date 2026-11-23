@@ -7,6 +7,8 @@ Todas las rutas cuelgan de /api/v1 (ADR-0009). Capas, de fuera hacia dentro:
 3. Manejadores de error: todas las respuestas de error con el formato único.
 """
 
+import logging
+
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -19,8 +21,23 @@ API_PREFIX = "/api/v1"
 ALLOWED_METHODS = ["GET", "POST", "PATCH", "DELETE"]
 
 
+def configure_logging() -> None:
+    """Muestra en la consola los mensajes INFO de la aplicación (logger «app»).
+
+    Uvicorn solo configura sus propios loggers. Entre otras cosas, aquí sale
+    el enlace de recuperación de contraseña mientras no haya correo (AT-05).
+    """
+    app_logger = logging.getLogger("app")
+    app_logger.setLevel(logging.INFO)
+    if not app_logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s - %(message)s"))
+        app_logger.addHandler(handler)
+
+
 def create_app(api_router: APIRouter | None = None) -> FastAPI:
     """Crea la aplicación. Las pruebas pueden pasar un router propio."""
+    configure_logging()
     application = FastAPI(title="TaskIn API", version="0.1.0")
     register_exception_handlers(application)
 
