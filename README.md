@@ -2,7 +2,7 @@
 
 TaskIn es una aplicación web de gestión de tareas y listas personales y compartidas. Este repositorio contiene el **backend**: la API, la lógica de negocio y el acceso a datos. El frontend vive en otro repositorio y se comunica con este por HTTP; **nunca accede directamente a PostgreSQL**.
 
-> **Estado real (2026-11-23):** hay infraestructura, modelos ORM y la primera migración. Existen la aplicación FastAPI vacía, la configuración, la conexión a PostgreSQL, la migración `0001` de Alembic, los modelos ORM de 6 de las 7 tablas del modelo de datos v0.6 (**definitivo**, en `Nexora-Documentation/11-backend/database/`) y sus pruebas. `user_sessions` espera a ADR-0008. **No hay endpoints ni autenticación.**
+> **Estado real (2026-11-23):** hay infraestructura, modelos ORM y la primera migración. Existen la aplicación FastAPI vacía, la configuración, la conexión a PostgreSQL, las migraciones `0001` y `0002` de Alembic, los modelos ORM de las 7 tablas del modelo de datos v0.6 (**definitivo**, en `Nexora-Documentation/11-backend/database/`) y sus pruebas. Las sesiones siguen ADR-0008 (Aceptada): cookie opaca y tabla `user_sessions`. **No hay endpoints ni autenticación todavía.**
 >
 > El nombre del proyecto es TaskIn (ADR-0012). Las bases locales son `taskin_dev` y `taskin_test` y el rol es `taskin`.
 
@@ -69,7 +69,7 @@ Detalle en TESTING_BACKEND (`Nexora-Documentation/11-backend/TESTING_BACKEND.md`
 
 ## Migraciones
 
-Alembic toma la URL de `DATABASE_URL`. La migración `0001` crea las seis tablas de los modelos ORM (modelo definitivo, DATABASE_DESIGN, `Nexora-Documentation/11-backend/DATABASE_DESIGN.md`); `tests/test_migrations.py` comprueba en un esquema temporal de `taskin_test` que crea lo mismo que los modelos y que se puede deshacer.
+Alembic toma la URL de `DATABASE_URL`. La migración `0001` crea las seis primeras tablas de los modelos ORM y la `0002` la tabla `user_sessions` (modelo definitivo, DATABASE_DESIGN, `Nexora-Documentation/11-backend/DATABASE_DESIGN.md`); `tests/test_migrations.py` comprueba en un esquema temporal de `taskin_test` que crea lo mismo que los modelos y que se puede deshacer.
 
 ```powershell
 python -m alembic upgrade head    # aplica las migraciones a DATABASE_URL
