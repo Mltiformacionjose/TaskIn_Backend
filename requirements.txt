@@ -5,6 +5,7 @@ psycopg[binary]==3.3.9
 alembic==1.20.1
 pydantic-settings==2.16.3
 python-dotenv==1.2.4
+pwdlib[argon2]==0.4.2
 pytest==9.2.0
 pytest-bdd==9.0.1
 httpx==0.28.1
