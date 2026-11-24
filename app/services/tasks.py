@@ -12,7 +12,8 @@ Reglas (modelo v0.6 y NEX-DOC-001):
 - Listado: filtro opcional por estado y orden por due_date, sin fecha al
   final (P-14).
 
-Los avisos de «tarea asignada» llegan en el paso 7.
+Cada persona recién asignada recibe el aviso «task_assigned», salvo quien
+hace el cambio (services.notifications).
 """
 
 from datetime import datetime, timezone
@@ -24,6 +25,7 @@ from app.core.errors import ApiError
 from app.models import Invitation, Task, TaskAssignee, TaskList, User
 from app.schemas.tasks import TaskCreateIn, TaskOut, TaskPatch, TaskStatus
 from app.services.access import get_list_for_member, member_clause
+from app.services.notifications import notify_assigned
 
 
 def task_not_found() -> ApiError:
@@ -132,6 +134,7 @@ def create_task(db: Session, user: User, list_id: int, data: TaskCreateIn) -> Ta
     db.add(task)
     db.flush()
     _set_assignees(db, task, assignee_ids)
+    notify_assigned(db, task.id, set(assignee_ids), author=user)
     db.commit()
     db.refresh(task)
     return _task_out(db, task)
@@ -147,7 +150,10 @@ def update_task(db: Session, user: User, task_id: int, data: TaskPatch) -> TaskO
     changes = data.model_dump(exclude_unset=True)
 
     if "assignee_ids" in changes:
-        _set_assignees(db, task, _check_assignees(db, task_list, changes.pop("assignee_ids")))
+        before = set(_assignees_by_task(db, [task.id])[task.id])
+        after = _check_assignees(db, task_list, changes.pop("assignee_ids"))
+        _set_assignees(db, task, after)
+        notify_assigned(db, task.id, set(after) - before, author=user)
 
     new_status = changes.pop("status", task.status)
     if new_status == "done" and task.status != "done":
