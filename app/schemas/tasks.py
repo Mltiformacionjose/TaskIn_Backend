@@ -1,0 +1,69 @@
+"""Esquemas de tareas (RF-19 a RF-24).
+
+Límites del modelo v0.6: tasks.title varchar(150) no vacío; description es
+text (la API la limita a 2000 caracteres). El título y la descripción se
+recortan; una descripción vacía se guarda como NULL. due_date es una fecha
+sin hora (AAAA-MM-DD).
+
+En PATCH solo cambian los campos enviados: un campo ausente no se toca y
+`description` o `due_date` a null los borran. `assignee_ids` sustituye a
+todos los responsables.
+"""
+
+from datetime import date, datetime
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, StringConstraints, field_validator
+
+TaskStatus = Literal["todo", "in_progress", "done"]
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
+Description = Annotated[str, StringConstraints(max_length=2000)]
+
+
+def _blank_is_null(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return value.strip() or None
+
+
+class TaskCreateIn(BaseModel):
+    """El estado inicial lo fija el backend: «todo»."""
+
+    title: Title
+    description: Description | None = None
+    due_date: date | None = None
+    assignee_ids: list[int] = []
+
+    _description = field_validator("description", mode="after")(_blank_is_null)
+
+
+class TaskPatch(BaseModel):
+    title: Title | None = None
+    description: Description | None = None
+    due_date: date | None = None
+    status: TaskStatus | None = None
+    assignee_ids: list[int] | None = None
+
+    _description = field_validator("description", mode="after")(_blank_is_null)
+
+    @field_validator("title", "status", "assignee_ids", mode="before")
+    @classmethod
+    def _not_null(cls, value):
+        """Estos campos se pueden omitir, pero no enviar a null."""
+        if value is None:
+            raise ValueError("no puede ser null")
+        return value
+
+
+class TaskOut(BaseModel):
+    id: int
+    list_id: int
+    title: str
+    description: str | None
+    due_date: date | None
+    status: TaskStatus
+    creator_id: int
+    assignee_ids: list[int]
+    completed_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
