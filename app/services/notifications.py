@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import and_, exists, func, literal, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.core.errors import ApiError
 from app.models import Invitation, Notification, Task, TaskAssignee, TaskList, User
@@ -65,10 +65,11 @@ def notify_assigned(db: Session, task_id: int, user_ids: set[int], author: User)
 def responsible_clause(user_id: int):
     """Condición SQL «user_id responde de Task»: responsable, o dueño de su lista personal."""
     assigned = exists().where(TaskAssignee.task_id == Task.id, TaskAssignee.user_id == user_id)
+    own_list = aliased(TaskList)  # alias: no se correlaciona con un TaskList de fuera
     personal = exists().where(
-        TaskList.id == Task.list_id,
-        TaskList.list_type == "personal",
-        TaskList.owner_id == user_id,
+        own_list.id == Task.list_id,
+        own_list.list_type == "personal",
+        own_list.owner_id == user_id,
     )
     return or_(assigned, personal)
 
