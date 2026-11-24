@@ -1,4 +1,4 @@
-"""Esquemas de cuentas: registro, acceso, perfil, ajustes y recuperación.
+"""Esquemas de cuentas: registro, acceso, perfil, ajustes, contraseña y recuperación.
 
 Los límites copian el modelo de datos v0.6 (users.username varchar(50),
 users.email varchar(255)) y la contraseña mínima de 12 caracteres (RN-01,
@@ -7,7 +7,7 @@ CA-01). Los textos se recortan antes de validar.
 
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
 
 # Comprobación sencilla de forma, la misma que el frontend.
 EMAIL_PATTERN = r"^[^\s@]+@[^\s@]+\.[^\s@]+$"
@@ -54,6 +54,30 @@ class SettingsOut(BaseModel):
 
 class SettingsPatch(BaseModel):
     notifications_enabled: bool
+
+
+class ProfilePatch(BaseModel):
+    """Cambiar el nombre de usuario o el correo (RF-05). Solo cambian los
+    campos enviados. Cambiar el correo exige la contraseña actual."""
+
+    username: Username | None = None
+    email: Email | None = None
+    current_password: AnyPassword | None = None
+
+    @field_validator("username", "email", mode="before")
+    @classmethod
+    def _not_null(cls, value):
+        """Estos campos se pueden omitir, pero no enviar a null."""
+        if value is None:
+            raise ValueError("no puede ser null")
+        return value
+
+
+class PasswordChangeIn(BaseModel):
+    """Cambiar la contraseña con la sesión iniciada (RF-05)."""
+
+    current_password: AnyPassword
+    new_password: NewPassword
 
 
 class PasswordResetRequestIn(BaseModel):

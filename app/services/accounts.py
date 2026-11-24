@@ -5,6 +5,11 @@ Cada función es una operación completa y confirma su transacción.
 - Registro: crea la persona y su lista personal por defecto «Mis tareas» en
   la misma transacción (regla 1 del modelo v0.6, P-26). No abre sesión.
 - Acceso: error genérico si el correo o la contraseña fallan (CA-02).
+- Perfil (RF-05): cambiar el nombre de usuario o el correo, que siguen
+  siendo únicos sin distinguir mayúsculas. Cambiar el correo exige la
+  contraseña actual, porque el correo es la vía para recuperar la cuenta.
+- Contraseña (RF-05): con la contraseña actual; cierra las demás sesiones y
+  anula cualquier enlace de recuperación pendiente. La sesión actual sigue.
 - Recuperación (P-09): enlace de un solo uso que caduca a los 30 minutos;
   en la base solo queda su hash. Pedir otro sustituye al anterior. El enlace
   se envía por correo (RF-34; con EMAIL_BACKEND=console, al registro del
@@ -23,7 +28,9 @@ from app.core.security import hash_password, hash_session_token, verify_password
 from app.models import TaskList, User, UserSession
 from app.schemas.accounts import (
     LoginIn,
+    PasswordChangeIn,
     PasswordResetConfirmIn,
+    ProfilePatch,
     RegisterIn,
     SettingsPatch,
 )
@@ -112,6 +119,74 @@ def update_settings(db: Session, user: User, data: SettingsPatch) -> User:
     user.notifications_enabled = data.notifications_enabled
     db.commit()
     return user
+
+
+# ---------- Perfil y contraseña (RF-05)
+
+
+def _wrong_password() -> ApiError:
+    return ApiError(
+        400, "invalid_password", "La contraseña actual no es correcta.", ["current_password"]
+    )
+
+
+def check_current_password(user: User, password: str | None) -> None:
+    """400 si falta la contraseña actual o no coincide."""
+    if not password or not verify_password(password, user.password_hash):
+        raise _wrong_password()
+
+
+def email_changes(user: User, data: ProfilePatch) -> bool:
+    return data.email is not None and data.email.lower() != user.email.lower()
+
+
+def update_profile(db: Session, user: User, data: ProfilePatch) -> User:
+    """Cambia el nombre de usuario o el correo. 409 si ya los usa otra cuenta.
+
+    La contraseña actual (cuando hace falta) la comprueba la ruta antes,
+    con `check_current_password`, para aplicar el límite de intentos.
+    """
+    if data.username is not None and data.username.lower() != user.username.lower():
+        taken = db.scalar(
+            select(User.id).where(
+                func.lower(User.username) == data.username.lower(), User.id != user.id
+            )
+        )
+        if taken:
+            raise _username_taken()
+    if email_changes(user, data):
+        other = _find_by_email(db, data.email)
+        if other is not None and other.id != user.id:
+            raise _email_taken()
+    if data.username is not None:
+        user.username = data.username
+    if data.email is not None:
+        user.email = data.email
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        constraint = str(exc.orig)
+        if "uq_users_username" in constraint:
+            raise _username_taken() from exc
+        if "uq_users_email" in constraint:
+            raise _email_taken() from exc
+        raise
+    return user
+
+
+def change_password(
+    db: Session, user: User, current_session: UserSession, data: PasswordChangeIn
+) -> None:
+    """Nueva contraseña; las demás sesiones se cierran y la actual sigue.
+
+    La contraseña actual la comprueba antes la ruta (límite de intentos).
+    """
+    user.password_hash = hash_password(data.new_password)
+    user.reset_token_hash = None
+    user.reset_expires_at = None
+    revoke_all_sessions(db, user.id, keep_id=current_session.id)
+    db.commit()
 
 
 # ---------- Recuperación de contraseña
