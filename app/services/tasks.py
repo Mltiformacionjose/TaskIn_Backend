@@ -23,9 +23,9 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
 from app.models import Invitation, Task, TaskAssignee, TaskList, User
-from app.schemas.tasks import TaskCreateIn, TaskOut, TaskPatch, TaskStatus
+from app.schemas.tasks import MyTaskOut, MyTasksScope, TaskCreateIn, TaskOut, TaskPatch, TaskStatus
 from app.services.access import get_list_for_member, member_clause
-from app.services.notifications import notify_assigned
+from app.services.notifications import notify_assigned, responsible_clause
 
 
 def task_not_found() -> ApiError:
@@ -176,3 +176,28 @@ def delete_task(db: Session, user: User, task_id: int) -> None:
     task, _ = _get_task_for_member(db, task_id, user)
     db.execute(delete(Task).where(Task.id == task.id))
     db.commit()
+
+
+def my_tasks(db: Session, user: User, scope: MyTasksScope = "all") -> list[MyTaskOut]:
+    """Tareas de la persona en todas sus listas (panel «Mis tareas» de WF-001).
+
+    - `assigned`: mis tareas (asignadas a mí y las de mis listas personales,
+      D-21), las mismas que cuenta el dashboard.
+    - `created`: las que he creado en listas de las que sigo siendo miembro.
+    - `all`: la unión de las dos.
+    Orden: fecha límite, sin fecha al final, y después antigüedad (P-14).
+    """
+    mine = responsible_clause(user.id)
+    created = (Task.creator_id == user.id) & member_clause(user.id)
+    condition = {"assigned": mine, "created": created, "all": mine | created}[scope]
+    rows = db.execute(
+        select(Task, TaskList.name)
+        .join(TaskList, Task.list_id == TaskList.id)
+        .where(condition)
+        .order_by(Task.due_date.asc().nulls_last(), Task.created_at, Task.id)
+    ).all()
+    assignees = _assignees_by_task(db, [task.id for task, _ in rows])
+    return [
+        MyTaskOut(**_out(task, assignees[task.id]).model_dump(), list_name=list_name)
+        for task, list_name in rows
+    ]

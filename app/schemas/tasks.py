@@ -16,6 +16,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, StringConstraints, field_validator
 
 TaskStatus = Literal["todo", "in_progress", "done"]
+MyTasksScope = Literal["all", "created", "assigned"]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
 Description = Annotated[str, StringConstraints(max_length=2000)]
 
@@ -67,3 +68,9 @@ class TaskOut(BaseModel):
     completed_at: datetime | None
     created_at: datetime
     updated_at: datetime
+
+
+class MyTaskOut(TaskOut):
+    """Tarea de GET /me/tasks: añade el nombre de su lista."""
+
+    list_name: str
