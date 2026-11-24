@@ -1,0 +1,172 @@
+"""Tareas: listar con filtro y orden, crear, ver, editar y borrar.
+
+Reglas (modelo v0.6 y NEX-DOC-001):
+- Toda tarea pertenece a una lista (RF-20) y solo la ven y cambian los
+  miembros de esa lista (regla 3); para el resto, 404.
+- Cualquier miembro crea, edita, cambia el estado y borra tareas (RF-19).
+- El estado cambia libremente (RF-22). completed_at se fija al pasar a
+  «done» y se borra al reabrir (regla 9, ck_tasks_completed).
+- Responsables: solo miembros de la lista (RN-09, regla 8) y nunca en una
+  lista personal (CA-17). Error 422 en el campo assignee_ids, como el mock
+  del frontend.
+- Listado: filtro opcional por estado y orden por due_date, sin fecha al
+  final (P-14).
+
+Los avisos de «tarea asignada» llegan en el paso 7.
+"""
+
+from datetime import datetime, timezone
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from app.core.errors import ApiError
+from app.models import Invitation, Task, TaskAssignee, TaskList, User
+from app.schemas.tasks import TaskCreateIn, TaskOut, TaskPatch, TaskStatus
+from app.services.access import get_list_for_member, member_clause
+
+
+def task_not_found() -> ApiError:
+    return ApiError(404, "not_found", "La tarea no existe o no tienes acceso a ella.")
+
+
+def _invalid_assignees(message: str) -> ApiError:
+    return ApiError(422, "validation_error", message, ["assignee_ids"])
+
+
+def _member_ids(db: Session, task_list: TaskList) -> set[int]:
+    accepted = db.scalars(
+        select(Invitation.invited_user_id).where(
+            Invitation.list_id == task_list.id, Invitation.status == "accepted"
+        )
+    )
+    return {task_list.owner_id, *accepted}
+
+
+def _check_assignees(db: Session, task_list: TaskList, assignee_ids: list[int]) -> list[int]:
+    """Sin duplicados y en orden; 422 si la lista es personal o alguien no es miembro."""
+    unique = sorted(set(assignee_ids))
+    if not unique:
+        return unique
+    if task_list.list_type == "personal":
+        raise _invalid_assignees("Las listas personales no admiten responsables.")
+    if not set(unique) <= _member_ids(db, task_list):
+        raise _invalid_assignees("Solo puedes asignar miembros de esta lista.")
+    return unique
+
+
+def _assignees_by_task(db: Session, task_ids: list[int]) -> dict[int, list[int]]:
+    result: dict[int, list[int]] = {task_id: [] for task_id in task_ids}
+    if task_ids:
+        rows = db.execute(
+            select(TaskAssignee.task_id, TaskAssignee.user_id)
+            .where(TaskAssignee.task_id.in_(task_ids))
+            .order_by(TaskAssignee.user_id)
+        )
+        for task_id, user_id in rows:
+            result[task_id].append(user_id)
+    return result
+
+
+def _out(task: Task, assignee_ids: list[int]) -> TaskOut:
+    return TaskOut(
+        id=task.id,
+        list_id=task.list_id,
+        title=task.title,
+        description=task.description,
+        due_date=task.due_date,
+        status=task.status,
+        creator_id=task.creator_id,
+        assignee_ids=assignee_ids,
+        completed_at=task.completed_at,
+        created_at=task.created_at,
+        updated_at=task.updated_at,
+    )
+
+
+def _task_out(db: Session, task: Task) -> TaskOut:
+    return _out(task, _assignees_by_task(db, [task.id])[task.id])
+
+
+def _set_assignees(db: Session, task: Task, assignee_ids: list[int]) -> None:
+    db.execute(delete(TaskAssignee).where(TaskAssignee.task_id == task.id))
+    db.add_all(TaskAssignee(task_id=task.id, user_id=user_id) for user_id in assignee_ids)
+
+
+def _get_task_for_member(db: Session, task_id: int, user: User) -> tuple[Task, TaskList]:
+    row = db.execute(
+        select(Task, TaskList)
+        .join(TaskList, Task.list_id == TaskList.id)
+        .where(Task.id == task_id, member_clause(user.id))
+    ).first()
+    if row is None:
+        raise task_not_found()
+    return row.Task, row.TaskList
+
+
+def list_tasks(
+    db: Session, user: User, list_id: int, status: TaskStatus | None = None
+) -> list[TaskOut]:
+    task_list = get_list_for_member(db, list_id, user)
+    query = select(Task).where(Task.list_id == task_list.id)
+    if status is not None:
+        query = query.where(Task.status == status)
+    tasks = db.scalars(
+        query.order_by(Task.due_date.asc().nulls_last(), Task.created_at, Task.id)
+    ).all()
+    assignees = _assignees_by_task(db, [task.id for task in tasks])
+    return [_out(task, assignees[task.id]) for task in tasks]
+
+
+def create_task(db: Session, user: User, list_id: int, data: TaskCreateIn) -> TaskOut:
+    task_list = get_list_for_member(db, list_id, user)
+    assignee_ids = _check_assignees(db, task_list, data.assignee_ids)
+    task = Task(
+        list_id=task_list.id,
+        title=data.title,
+        description=data.description,
+        due_date=data.due_date,
+        status="todo",
+        creator_id=user.id,
+    )
+    db.add(task)
+    db.flush()
+    _set_assignees(db, task, assignee_ids)
+    db.commit()
+    db.refresh(task)
+    return _task_out(db, task)
+
+
+def get_task(db: Session, user: User, task_id: int) -> TaskOut:
+    task, _ = _get_task_for_member(db, task_id, user)
+    return _task_out(db, task)
+
+
+def update_task(db: Session, user: User, task_id: int, data: TaskPatch) -> TaskOut:
+    task, task_list = _get_task_for_member(db, task_id, user)
+    changes = data.model_dump(exclude_unset=True)
+
+    if "assignee_ids" in changes:
+        _set_assignees(db, task, _check_assignees(db, task_list, changes.pop("assignee_ids")))
+
+    new_status = changes.pop("status", task.status)
+    if new_status == "done" and task.status != "done":
+        task.completed_at = datetime.now(timezone.utc)
+    elif new_status != "done":
+        task.completed_at = None
+    task.status = new_status
+
+    for field, value in changes.items():
+        setattr(task, field, value)
+
+    # Cambiar solo los responsables también cuenta como edición.
+    task.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(task)
+    return _task_out(db, task)
+
+
+def delete_task(db: Session, user: User, task_id: int) -> None:
+    task, _ = _get_task_for_member(db, task_id, user)
+    db.execute(delete(Task).where(Task.id == task.id))
+    db.commit()
