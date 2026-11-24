@@ -6,9 +6,10 @@ medida que se implementa.
 
 from fastapi import APIRouter
 
-from app.routers import auth, lists, me
+from app.routers import auth, lists, me, tasks
 
 api_router = APIRouter()
 api_router.include_router(auth.router)
 api_router.include_router(me.router)
 api_router.include_router(lists.router)
+api_router.include_router(tasks.router)
