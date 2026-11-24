@@ -1,8 +1,9 @@
 """Configuración de la aplicación leída desde variables de entorno."""
 
 from pathlib import Path
+from typing import Literal
 
-from pydantic import field_validator, model_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
@@ -38,6 +39,15 @@ class Settings(BaseSettings):
     # Cookie de sesión solo por HTTPS. false en local (http://localhost); true en producción.
     cookie_secure: bool = False
     database_denylist: str = ""
+    # Correo (RF-34, AT-05). console = al registro del servidor; smtp = envío real.
+    email_backend: Literal["console", "smtp"] = "console"
+    email_from: str = "TaskIn <no-reply@taskin.local>"
+    smtp_host: str = "localhost"
+    # 1025 = Mailpit en local; con un proveedor real suele ser 587 (starttls) o 465 (ssl).
+    smtp_port: int = 1025
+    smtp_security: Literal["none", "starttls", "ssl"] = "none"
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
 
     @property
     def forbidden_database_names(self) -> frozenset[str]:
