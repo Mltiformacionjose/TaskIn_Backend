@@ -77,13 +77,19 @@ def revoke_session(db: Session, token: str | None, now: datetime | None = None) 
     return True
 
 
-def revoke_all_sessions(db: Session, user_id: int, now: datetime | None = None) -> int:
+def revoke_all_sessions(
+    db: Session, user_id: int, now: datetime | None = None, keep_id: int | None = None
+) -> int:
     """Revoca todas las sesiones abiertas de la persona (cambio o recuperación
-    de contraseña). Devuelve cuántas se han revocado."""
+    de contraseña), salvo `keep_id` si se indica. Devuelve cuántas se han
+    revocado."""
+    statement = update(UserSession).where(
+        UserSession.user_id == user_id, UserSession.revoked_at.is_(None)
+    )
+    if keep_id is not None:
+        statement = statement.where(UserSession.id != keep_id)
     result = db.execute(
-        update(UserSession)
-        .where(UserSession.user_id == user_id, UserSession.revoked_at.is_(None))
-        .values(revoked_at=now or _utc_now())
+        statement.values(revoked_at=now or _utc_now())
         .execution_options(synchronize_session="fetch")
     )
     db.flush()
