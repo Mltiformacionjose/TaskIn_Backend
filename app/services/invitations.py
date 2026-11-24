@@ -1,4 +1,5 @@
-"""Invitaciones y participantes: invitar, aceptar, rechazar, cancelar y expulsar.
+"""Invitaciones y participantes: invitar, aceptar, rechazar, cancelar, expulsar,
+abandonar y transferir la propiedad.
 
 Reglas (NEX-DOC-001 §4.5 y modelo v0.6, reglas 4 a 7):
 - Solo el propietario invita y solo en listas compartidas (RN-04).
@@ -8,6 +9,12 @@ Reglas (NEX-DOC-001 §4.5 y modelo v0.6, reglas 4 a 7):
   la rechaza y el propietario la cancela (RN-05).
 - Expulsar: la invitación pasa a «removed» y la persona deja de ser
   responsable de las tareas de esa lista; las tareas siguen (RN-08).
+- Abandonar (RF-13): igual que la expulsión, pero lo hace la propia persona.
+  El propietario no abandona su lista sin transferirla antes (RF-15).
+- Transferir (RF-15): solo a un participante de una lista compartida. Esa
+  persona pasa a ser la propietaria (su invitación queda como «removed») y
+  el antiguo propietario sigue como participante con una invitación
+  aceptada nueva. Las tareas y sus responsables no cambian.
 - Al invitar se crea el aviso «invitation_received» si el invitado tiene
   los avisos activados.
 
@@ -192,12 +199,69 @@ def remove_member(db: Session, user: User, list_id: int, member_id: int) -> None
         )
     )
     if invitation is None:
-        raise ApiError(404, "not_found", "Esa persona no participa en esta lista.")
+        raise _not_a_participant()
+    _end_membership(db, invitation)
+    db.commit()
+
+
+def _not_a_participant() -> ApiError:
+    return ApiError(404, "not_found", "Esa persona no participa en esta lista.")
+
+
+def _accepted_invitation(db: Session, list_id: int, user_id: int) -> Invitation | None:
+    return db.scalar(
+        select(Invitation).where(
+            Invitation.list_id == list_id,
+            Invitation.invited_user_id == user_id,
+            Invitation.status == "accepted",
+        )
+    )
+
+
+def _end_membership(db: Session, invitation: Invitation) -> None:
+    """La persona deja de participar y de ser responsable de las tareas de la lista."""
     invitation.status = "removed"
     db.execute(
         delete(TaskAssignee).where(
-            TaskAssignee.user_id == member_id,
-            TaskAssignee.task_id.in_(select(Task.id).where(Task.list_id == task_list.id)),
+            TaskAssignee.user_id == invitation.invited_user_id,
+            TaskAssignee.task_id.in_(select(Task.id).where(Task.list_id == invitation.list_id)),
+        )
+    )
+
+
+def leave(db: Session, user: User, list_id: int) -> None:
+    task_list = get_list_for_member(db, list_id, user)
+    if task_list.owner_id == user.id:
+        message = (
+            "Tus listas personales no se abandonan; puedes eliminarlas."
+            if task_list.list_type == "personal"
+            else "Eres el propietario: transfiere la lista a otro participante antes de abandonarla."
+        )
+        raise ApiError(409, "owner_cannot_leave", message)
+    _end_membership(db, _accepted_invitation(db, task_list.id, user.id))
+    db.commit()
+
+
+def transfer(db: Session, user: User, list_id: int, new_owner_id: int) -> TaskList:
+    task_list = get_list_for_member(db, list_id, user)
+    require_owner(task_list, user, "transferirla")
+    if task_list.list_type == "personal":
+        raise ApiError(409, "personal_list", "Las listas personales no se transfieren.")
+    if new_owner_id == user.id:
+        raise ApiError(409, "already_owner", "Ya eres el propietario de esta lista.", ["user_id"])
+    invitation = _accepted_invitation(db, task_list.id, new_owner_id)
+    if invitation is None:
+        raise _not_a_participant()
+
+    # La nueva propietaria deja de ser invitada (sigue siendo miembro como
+    # propietaria) y el antiguo propietario pasa a participante.
+    invitation.status = "removed"
+    db.flush()
+    task_list.owner_id = new_owner_id
+    db.add(
+        Invitation(
+            list_id=task_list.id, invited_user_id=user.id, status="accepted", responded_at=_now()
         )
     )
     db.commit()
+    return task_list
