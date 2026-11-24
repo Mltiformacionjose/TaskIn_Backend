@@ -56,7 +56,7 @@ python -m app.db.check --test   # base de pruebas
 python -m uvicorn app.main:app --reload
 ```
 
-La API queda en `http://localhost:8000/api/v1` (la que espera el frontend) y la documentación interactiva en `/docs` y `/openapi.json`, que es la fuente técnica del contrato (ADR-0009; guía en `Nexora-Documentation/11-backend/API_CONTRACT.md`). Las peticiones que cambian datos deben llevar la cabecera `Origin` igual a `FRONTEND_ORIGIN` (protección CSRF): desde `/docs` darán 403. Mientras no haya proveedor de correo, el enlace de recuperación de contraseña aparece en la consola del servidor.
+La API queda en `http://localhost:8000/api/v1` (la que espera el frontend) y la documentación interactiva en `/docs` y `/openapi.json`, que es la fuente técnica del contrato (ADR-0009; guía en `Nexora-Documentation/11-backend/API_CONTRACT.md`). Las peticiones que cambian datos deben llevar la cabecera `Origin` igual a `FRONTEND_ORIGIN` (protección CSRF): desde `/docs` darán 403. Correo (RF-34): con `EMAIL_BACKEND=console` (por defecto) los correos de recuperación y de asignación aparecen en la consola del servidor; con `EMAIL_BACKEND=smtp` y los `SMTP_*` de `.env.example` se envían de verdad. Para verlos en local sin proveedor, [Mailpit](https://mailpit.axllent.org) (`SMTP_PORT=1025`, bandeja en `http://localhost:8025`).
 
 ## Pruebas
 
