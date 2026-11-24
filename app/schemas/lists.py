@@ -1,4 +1,4 @@
-"""Esquemas de listas (RF-08 a RF-10, RF-17, RF-24).
+"""Esquemas de listas (RF-08 a RF-10, RF-13, RF-15 a RF-17, RF-24).
 
 Límites del modelo v0.6: task_lists.name varchar(150) no vacío y
 description varchar(500). El nombre y la descripción se recortan; una
@@ -10,21 +10,51 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
 
 ListType = Literal["personal", "shared"]
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
+Description = Annotated[str, StringConstraints(max_length=500)]
+
+
+def _blank_is_null(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return value.strip() or None
 
 
 class ListCreateIn(BaseModel):
     """La lista nueva es de quien la crea y nunca es la lista por defecto."""
 
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
-    description: Annotated[str, StringConstraints(max_length=500)] | None = None
+    name: Name
+    description: Description | None = None
     list_type: ListType
 
-    @field_validator("description", mode="after")
+    _description = field_validator("description", mode="after")(_blank_is_null)
+
+
+class ListPatch(BaseModel):
+    """Editar una lista (solo el propietario). Solo cambian los campos enviados.
+
+    `list_type` solo admite pasar de «personal» a «shared» (RF-16).
+    """
+
+    name: Name | None = None
+    description: Description | None = None
+    list_type: ListType | None = None
+
+    _description = field_validator("description", mode="after")(_blank_is_null)
+
+    @field_validator("name", "list_type", mode="before")
     @classmethod
-    def _blank_description_is_null(cls, value: str | None) -> str | None:
+    def _not_null(cls, value):
+        """Estos campos se pueden omitir, pero no enviar a null."""
         if value is None:
-            return None
-        return value.strip() or None
+            raise ValueError("no puede ser null")
+        return value
+
+
+class TransferIn(BaseModel):
+    """Nueva persona propietaria: un participante de la lista (RF-15)."""
+
+    user_id: int
 
 
 class ListOut(BaseModel):

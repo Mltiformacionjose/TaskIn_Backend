@@ -1,4 +1,4 @@
-"""Listas: crear, ver, listar con resumen, borrar y ver miembros.
+"""Listas: crear, ver, listar con resumen, editar, borrar y ver miembros.
 
 Reglas (modelo v0.6 y NEX-DOC-001):
 - Solo los miembros ven una lista (regla 3); para el resto, 404.
@@ -7,6 +7,9 @@ Reglas (modelo v0.6 y NEX-DOC-001):
 - Solo el propietario borra la lista; «Mis tareas» no se borra (regla 2,
   RF-17). Borrar es definitivo: la base borra en cascada tareas,
   responsables, invitaciones y avisos.
+- Solo el propietario edita el nombre y la descripción. Una lista personal
+  puede pasar a compartida (RF-16), pero no al revés, y «Mis tareas» sigue
+  siendo personal.
 """
 
 from sqlalchemy import delete, func, literal, select
@@ -14,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
 from app.models import Invitation, Task, TaskList, User
-from app.schemas.lists import ListCreateIn, ListOut, ListSummaryOut, MemberOut
+from app.schemas.lists import ListCreateIn, ListOut, ListPatch, ListSummaryOut, MemberOut
 from app.services.access import get_list_for_member, member_clause, require_owner
 
 
@@ -82,6 +85,32 @@ def members(db: Session, task_list: TaskList) -> list[MemberOut]:
     return [MemberOut(user_id=owner.id, username=owner.username, is_owner=True)] + [
         MemberOut(user_id=row.id, username=row.username, is_owner=False) for row in accepted
     ]
+
+
+def update_list(db: Session, user: User, list_id: int, data: ListPatch) -> TaskList:
+    task_list = get_list_for_member(db, list_id, user)
+    require_owner(task_list, user, "editarla")
+    changes = data.model_dump(exclude_unset=True)
+
+    new_type = changes.pop("list_type", task_list.list_type)
+    if new_type != task_list.list_type:
+        if task_list.is_default:
+            raise ApiError(
+                409, "default_list", "La lista «Mis tareas» siempre es personal.", ["list_type"]
+            )
+        if new_type == "personal":
+            raise ApiError(
+                409,
+                "cannot_make_personal",
+                "Una lista compartida no puede volver a ser personal.",
+                ["list_type"],
+            )
+        task_list.list_type = new_type
+
+    for field, value in changes.items():
+        setattr(task_list, field, value)
+    db.commit()
+    return task_list
 
 
 def delete_list(db: Session, user: User, list_id: int) -> None:
