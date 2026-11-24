@@ -151,3 +151,24 @@ def _clear_rate_limits() -> Generator[None, None, None]:
     yield
     login_limiter.clear()
     reset_limiter.clear()
+
+
+class Outbox(list):
+    """Correos «enviados» durante una prueba (nunca salen de verdad)."""
+
+    def send(self, email) -> None:
+        self.append(email)
+
+    def to(self, address: str) -> list:
+        return [email for email in self if email.to == address]
+
+
+@pytest.fixture(autouse=True)
+def outbox() -> Generator[Outbox, None, None]:
+    """Sustituye el emisor de correo en todas las pruebas (RF-34)."""
+    from app.core.email import set_mailer
+
+    box = Outbox()
+    previous = set_mailer(box)
+    yield box
+    set_mailer(previous)

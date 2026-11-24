@@ -4,7 +4,6 @@ Pruebas de extremo a extremo con la aplicación real y taskin_test (esquema
 temporal; todo se deshace al terminar cada prueba).
 """
 
-import logging
 import re
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
@@ -210,13 +209,12 @@ def test_settings_require_a_session_and_a_boolean(client: TestClient) -> None:
 # ---------- Recuperación de contraseña (RF-03, P-09)
 
 
-def request_reset(client: TestClient, caplog: pytest.LogCaptureFixture, email: str) -> str | None:
-    """Pide el enlace y devuelve el token que aparece en el registro, si lo hay."""
-    with caplog.at_level(logging.INFO, logger="app.services.accounts"):
-        response = client.post("/api/v1/auth/password-reset/request", json={"email": email})
+def request_reset(client: TestClient, outbox, email: str) -> str | None:
+    """Pide el enlace y devuelve el token del correo enviado, si lo hay (RF-34)."""
+    outbox.clear()
+    response = client.post("/api/v1/auth/password-reset/request", json={"email": email})
     assert response.status_code == 204
-    match = re.search(r"/reset-password\?token=([A-Za-z0-9_-]+)", caplog.text)
-    caplog.clear()
+    match = re.search(r"/reset-password\?token=([A-Za-z0-9_-]+)", "".join(e.text for e in outbox))
     return match.group(1) if match else None
 
 
@@ -227,19 +225,19 @@ def confirm_reset(client: TestClient, token: str, password: str = "contraseña-n
 
 
 def test_reset_request_answers_the_same_for_unknown_emails(
-    client: TestClient, caplog: pytest.LogCaptureFixture
+    client: TestClient, outbox
 ) -> None:
     register(client)
 
-    assert request_reset(client, caplog, "nadie@example.com") is None
+    assert request_reset(client, outbox, "nadie@example.com") is None
 
 
 def test_reset_link_lasts_thirty_minutes_and_only_its_hash_is_stored(
-    client: TestClient, model_session: Session, caplog: pytest.LogCaptureFixture
+    client: TestClient, model_session: Session, outbox
 ) -> None:
     user_id = register(client).json()["id"]
     before = datetime.now(timezone.utc)
-    token = request_reset(client, caplog, "ANA@example.com")
+    token = request_reset(client, outbox, "ANA@example.com")
 
     assert token is not None
     user = model_session.get(User, user_id)
@@ -252,11 +250,11 @@ def test_reset_link_lasts_thirty_minutes_and_only_its_hash_is_stored(
 
 
 def test_reset_changes_the_password_and_closes_every_session(
-    client: TestClient, caplog: pytest.LogCaptureFixture
+    client: TestClient, outbox
 ) -> None:
     register(client)
     login(client)
-    token = request_reset(client, caplog, ANA["email"])
+    token = request_reset(client, outbox, ANA["email"])
 
     assert confirm_reset(client, token).status_code == 204
     assert client.get("/api/v1/me").status_code == 401
@@ -264,9 +262,9 @@ def test_reset_changes_the_password_and_closes_every_session(
     assert login(client, password="contraseña-nueva-larga").status_code == 200
 
 
-def test_reset_link_works_only_once(client: TestClient, caplog: pytest.LogCaptureFixture) -> None:
+def test_reset_link_works_only_once(client: TestClient, outbox) -> None:
     register(client)
-    token = request_reset(client, caplog, ANA["email"])
+    token = request_reset(client, outbox, ANA["email"])
     confirm_reset(client, token)
 
     response = confirm_reset(client, token, "otra-contraseña-larga")
@@ -275,21 +273,21 @@ def test_reset_link_works_only_once(client: TestClient, caplog: pytest.LogCaptur
 
 
 def test_a_new_request_replaces_the_previous_link(
-    client: TestClient, caplog: pytest.LogCaptureFixture
+    client: TestClient, outbox
 ) -> None:
     register(client)
-    first = request_reset(client, caplog, ANA["email"])
-    second = request_reset(client, caplog, ANA["email"])
+    first = request_reset(client, outbox, ANA["email"])
+    second = request_reset(client, outbox, ANA["email"])
 
     assert confirm_reset(client, first).status_code == 400
     assert confirm_reset(client, second).status_code == 204
 
 
 def test_expired_reset_link_is_rejected(
-    client: TestClient, model_session: Session, caplog: pytest.LogCaptureFixture
+    client: TestClient, model_session: Session, outbox
 ) -> None:
     user_id = register(client).json()["id"]
-    token = request_reset(client, caplog, ANA["email"])
+    token = request_reset(client, outbox, ANA["email"])
     user = model_session.get(User, user_id)
     user.reset_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
     model_session.flush()
@@ -298,10 +296,10 @@ def test_expired_reset_link_is_rejected(
 
 
 def test_reset_validates_the_new_password(
-    client: TestClient, caplog: pytest.LogCaptureFixture
+    client: TestClient, outbox
 ) -> None:
     register(client)
-    token = request_reset(client, caplog, ANA["email"])
+    token = request_reset(client, outbox, ANA["email"])
 
     response = confirm_reset(client, token, "corta")
     assert response.status_code == 422
