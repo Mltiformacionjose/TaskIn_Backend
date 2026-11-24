@@ -284,3 +284,44 @@ def test_non_members_cannot_delete(team) -> None:
 
     assert eva.delete(f"/api/v1/tasks/{task_id}").status_code == 404
     assert ana.get(f"/api/v1/tasks/{task_id}").status_code == 200
+
+
+# ---------- Edición simultánea (RF-29)
+
+
+def test_saving_with_the_updated_at_seen_works(team) -> None:
+    ana, _, _, list_id = team
+    task = new_task(ana, list_id).json()
+
+    response = ana.patch(
+        f"/api/v1/tasks/{task['id']}", json={"title": "Nuevo", "expected_updated_at": task["updated_at"]}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["title"] == "Nuevo"
+    assert response.json()["updated_at"] != task["updated_at"]
+
+
+def test_saving_over_someone_elses_change_is_a_conflict(team) -> None:
+    ana, luis, _, list_id = team
+    task = new_task(ana, list_id).json()
+    luis.patch(f"/api/v1/tasks/{task['id']}", json={"status": "in_progress"})
+
+    stale = ana.patch(
+        f"/api/v1/tasks/{task['id']}", json={"title": "Mío", "expected_updated_at": task["updated_at"]}
+    )
+
+    assert error(stale)[:2] == (409, "edit_conflict")
+    current = ana.get(f"/api/v1/tasks/{task['id']}").json()
+    assert (current["title"], current["status"]) == ("Tarea", "in_progress")
+    # Sin expected_updated_at (p. ej. el selector de estado) se guarda sin comprobar.
+    assert ana.patch(f"/api/v1/tasks/{task['id']}", json={"title": "Mío"}).status_code == 200
+
+
+def test_expected_updated_at_needs_a_time_zone(team) -> None:
+    ana, _, _, list_id = team
+    task = new_task(ana, list_id).json()
+    response = ana.patch(
+        f"/api/v1/tasks/{task['id']}", json={"expected_updated_at": "2026-11-24T10:00:00"}
+    )
+    assert error(response) == (422, "validation_error", ["expected_updated_at"])
