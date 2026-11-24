@@ -97,12 +97,19 @@ def _set_assignees(db: Session, task: Task, assignee_ids: list[int]) -> None:
     db.add_all(TaskAssignee(task_id=task.id, user_id=user_id) for user_id in assignee_ids)
 
 
-def _get_task_for_member(db: Session, task_id: int, user: User) -> tuple[Task, TaskList]:
-    row = db.execute(
+def _get_task_for_member(
+    db: Session, task_id: int, user: User, lock: bool = False
+) -> tuple[Task, TaskList]:
+    """La tarea y su lista si la persona es miembro; si no, 404. Con `lock`,
+    la fila de la tarea queda bloqueada hasta el commit (ediciones a la vez)."""
+    query = (
         select(Task, TaskList)
         .join(TaskList, Task.list_id == TaskList.id)
         .where(Task.id == task_id, member_clause(user.id))
-    ).first()
+    )
+    if lock:
+        query = query.with_for_update(of=Task).execution_options(populate_existing=True)
+    row = db.execute(query).first()
     if row is None:
         raise task_not_found()
     return row.Task, row.TaskList
@@ -149,8 +156,16 @@ def get_task(db: Session, user: User, task_id: int) -> TaskOut:
 
 
 def update_task(db: Session, user: User, task_id: int, data: TaskPatch) -> TaskOut:
-    task, task_list = _get_task_for_member(db, task_id, user)
+    task, task_list = _get_task_for_member(db, task_id, user, lock=True)
     changes = data.model_dump(exclude_unset=True)
+    expected = changes.pop("expected_updated_at", None)
+    if expected is not None and expected != task.updated_at:
+        # RF-29: otra persona la ha cambiado mientras se editaba.
+        raise ApiError(
+            409,
+            "edit_conflict",
+            "Alguien ha cambiado esta tarea mientras la editabas. Revisa los cambios y vuelve a guardar.",
+        )
 
     recipients: list[User] = []
     if "assignee_ids" in changes:

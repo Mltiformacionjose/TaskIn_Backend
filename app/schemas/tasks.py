@@ -7,13 +7,14 @@ sin hora (AAAA-MM-DD).
 
 En PATCH solo cambian los campos enviados: un campo ausente no se toca y
 `description` o `due_date` a null los borran. `assignee_ids` sustituye a
-todos los responsables.
+todos los responsables. `expected_updated_at` (opcional) es el `updated_at`
+que vio el formulario: si la tarea ha cambiado desde entonces, 409 (RF-29).
 """
 
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, StringConstraints, field_validator
+from pydantic import AwareDatetime, BaseModel, StringConstraints, field_validator
 
 TaskStatus = Literal["todo", "in_progress", "done"]
 MyTasksScope = Literal["all", "created", "assigned"]
@@ -44,6 +45,7 @@ class TaskPatch(BaseModel):
     due_date: date | None = None
     status: TaskStatus | None = None
     assignee_ids: list[int] | None = None
+    expected_updated_at: AwareDatetime | None = None
 
     _description = field_validator("description", mode="after")(_blank_is_null)
 
