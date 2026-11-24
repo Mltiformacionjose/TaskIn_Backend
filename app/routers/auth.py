@@ -1,8 +1,10 @@
 """Rutas de acceso: /auth/* (RF-01 a RF-03). Delegan en services.accounts."""
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.orm import Session
 
+from app.core import rate_limit
+from app.core.errors import ApiError
 from app.db.session import get_db
 from app.dependencies.auth import clear_session_cookie, get_current_session, set_session_cookie
 from app.models import UserSession
@@ -18,6 +20,11 @@ from app.services import accounts
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+def _client_ip(request: Request) -> str | None:
+    """IP de la conexión. Detrás de un proxy habrá que leer X-Forwarded-For (despliegue)."""
+    return request.client.host if request.client else None
+
+
 @router.post("/register", status_code=status.HTTP_201_CREATED, response_model=UserOut)
 def register(data: RegisterIn, db: Session = Depends(get_db)):
     """Crea la cuenta y su lista «Mis tareas». No inicia sesión."""
@@ -25,9 +32,17 @@ def register(data: RegisterIn, db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=UserOut)
-def login(data: LoginIn, response: Response, db: Session = Depends(get_db)):
-    """Inicia sesión y envía la cookie taskin_session."""
-    user, token = accounts.login(db, data)
+def login(data: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    """Inicia sesión y envía la cookie taskin_session. 429 tras 10 fallos en 15 minutos."""
+    ip_key, email_key = rate_limit.keys(_client_ip(request), data.email)
+    rate_limit.check(rate_limit.login_limiter, ip_key, email_key)
+    try:
+        user, token = accounts.login(db, data)
+    except ApiError:
+        rate_limit.login_limiter.hit(ip_key)
+        rate_limit.login_limiter.hit(email_key)
+        raise
+    rate_limit.login_limiter.reset(email_key)
     set_session_cookie(response, token)
     return user
 
@@ -44,8 +59,14 @@ def logout(
 
 
 @router.post("/password-reset/request", status_code=status.HTTP_204_NO_CONTENT)
-def request_password_reset(data: PasswordResetRequestIn, db: Session = Depends(get_db)) -> None:
-    """Responde siempre igual, exista o no la cuenta."""
+def request_password_reset(
+    data: PasswordResetRequestIn, request: Request, db: Session = Depends(get_db)
+) -> None:
+    """Responde siempre igual, exista o no la cuenta. 429 tras 5 solicitudes en una hora."""
+    limit_keys = rate_limit.keys(_client_ip(request), data.email)
+    rate_limit.check(rate_limit.reset_limiter, *limit_keys)
+    for key in limit_keys:
+        rate_limit.reset_limiter.hit(key)
     accounts.request_password_reset(db, data.email)
 
 
