@@ -12,8 +12,9 @@ Reglas (modelo v0.6 y NEX-DOC-001):
 - Listado: filtro opcional por estado y orden por due_date, sin fecha al
   final (P-14).
 
-Cada persona recién asignada recibe el aviso «task_assigned», salvo quien
-hace el cambio (services.notifications).
+Cada persona recién asignada recibe el aviso «task_assigned» y el correo de
+asignación (RF-34), salvo quien hace el cambio y quien tiene los avisos
+desactivados. El correo se envía tras el commit (services.emails).
 """
 
 from datetime import datetime, timezone
@@ -25,6 +26,7 @@ from app.core.errors import ApiError
 from app.models import Invitation, Task, TaskAssignee, TaskList, User
 from app.schemas.tasks import MyTaskOut, MyTasksScope, TaskCreateIn, TaskOut, TaskPatch, TaskStatus
 from app.services.access import get_list_for_member, member_clause
+from app.services.emails import send_task_assigned
 from app.services.notifications import notify_assigned, responsible_clause
 
 
@@ -134,9 +136,10 @@ def create_task(db: Session, user: User, list_id: int, data: TaskCreateIn) -> Ta
     db.add(task)
     db.flush()
     _set_assignees(db, task, assignee_ids)
-    notify_assigned(db, task.id, set(assignee_ids), author=user)
+    recipients = notify_assigned(db, task.id, set(assignee_ids), author=user)
     db.commit()
     db.refresh(task)
+    send_task_assigned(recipients, task, task_list, author=user)
     return _task_out(db, task)
 
 
@@ -149,11 +152,12 @@ def update_task(db: Session, user: User, task_id: int, data: TaskPatch) -> TaskO
     task, task_list = _get_task_for_member(db, task_id, user)
     changes = data.model_dump(exclude_unset=True)
 
+    recipients: list[User] = []
     if "assignee_ids" in changes:
         before = set(_assignees_by_task(db, [task.id])[task.id])
         after = _check_assignees(db, task_list, changes.pop("assignee_ids"))
         _set_assignees(db, task, after)
-        notify_assigned(db, task.id, set(after) - before, author=user)
+        recipients = notify_assigned(db, task.id, set(after) - before, author=user)
 
     new_status = changes.pop("status", task.status)
     if new_status == "done" and task.status != "done":
@@ -169,6 +173,7 @@ def update_task(db: Session, user: User, task_id: int, data: TaskPatch) -> TaskO
     task.updated_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(task)
+    send_task_assigned(recipients, task, task_list, author=user)
     return _task_out(db, task)
 
 

@@ -6,12 +6,11 @@ Cada función es una operación completa y confirma su transacción.
   la misma transacción (regla 1 del modelo v0.6, P-26). No abre sesión.
 - Acceso: error genérico si el correo o la contraseña fallan (CA-02).
 - Recuperación (P-09): enlace de un solo uso que caduca a los 30 minutos;
-  en la base solo queda su hash. Pedir otro sustituye al anterior. Mientras
-  no haya proveedor de correo (AT-05, aplazada), el enlace se escribe en el
-  registro del servidor. Cambiar la contraseña cierra todas las sesiones.
+  en la base solo queda su hash. Pedir otro sustituye al anterior. El enlace
+  se envía por correo (RF-34; con EMAIL_BACKEND=console, al registro del
+  servidor). Cambiar la contraseña cierra todas las sesiones.
 """
 
-import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -19,7 +18,6 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.core.errors import ApiError
 from app.core.security import hash_password, hash_session_token, verify_password
 from app.models import TaskList, User, UserSession
@@ -29,13 +27,12 @@ from app.schemas.accounts import (
     RegisterIn,
     SettingsPatch,
 )
+from app.services.emails import send_password_reset
 from app.services.sessions import create_session, revoke_all_sessions
 
-logger = logging.getLogger(__name__)
 
 DEFAULT_LIST_NAME = "Mis tareas"
 RESET_DURATION = timedelta(minutes=30)
-RESET_PATH = "/reset-password"
 
 
 def _utc_now() -> datetime:
@@ -134,14 +131,9 @@ def request_password_reset(db: Session, email: str, now: datetime | None = None)
     user.reset_token_hash = hash_session_token(token)
     user.reset_expires_at = now + RESET_DURATION
     db.commit()
-    # AT-05 aplazada: sin proveedor de correo, el enlace va al registro.
-    logger.info(
-        "Enlace de recuperación para el usuario %s: %s%s?token=%s",
-        user.id,
-        settings.frontend_origin,
-        RESET_PATH,
-        token,
-    )
+    # RF-34: se envía siempre, aunque los avisos estén desactivados (CA-24).
+    # Con EMAIL_BACKEND=console el correo, con el enlace, sale en el registro.
+    send_password_reset(user, token, int(RESET_DURATION.total_seconds() // 60))
 
 
 def confirm_password_reset(

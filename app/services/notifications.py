@@ -54,12 +54,23 @@ def notify(
     )
 
 
-def notify_assigned(db: Session, task_id: int, user_ids: set[int], author: User) -> None:
-    """Aviso «task_assigned» para las personas recién asignadas."""
+def notify_assigned(db: Session, task_id: int, user_ids: set[int], author: User) -> list[User]:
+    """Aviso «task_assigned» para las personas recién asignadas.
+
+    Devuelve a quién hay que enviar además el correo de asignación (RF-34):
+    las mismas personas que reciben el aviso, nunca el autor ni quien tiene
+    los avisos desactivados (CA-24). El correo se envía tras el commit.
+    """
     if not user_ids:
-        return
-    for recipient in db.scalars(select(User).where(User.id.in_(user_ids))):
+        return []
+    recipients = [
+        user
+        for user in db.scalars(select(User).where(User.id.in_(user_ids)).order_by(User.id))
+        if user.id != author.id and user.notifications_enabled
+    ]
+    for recipient in recipients:
         notify(db, recipient, "task_assigned", author=author, task_id=task_id)
+    return recipients
 
 
 def responsible_clause(user_id: int):
