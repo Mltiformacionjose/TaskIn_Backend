@@ -139,3 +139,15 @@ def api(model_session: Session) -> Generator["ApiPeople", None, None]:
         yield ApiPeople()
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+@pytest.fixture(autouse=True)
+def _clear_rate_limits() -> Generator[None, None, None]:
+    """El límite de intentos vive en memoria: cada prueba empieza sin intentos."""
+    from app.core.rate_limit import login_limiter, reset_limiter
+
+    login_limiter.clear()
+    reset_limiter.clear()
+    yield
+    login_limiter.clear()
+    reset_limiter.clear()
