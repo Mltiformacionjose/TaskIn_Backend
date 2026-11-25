@@ -61,6 +61,17 @@ def change_password(
     accounts.change_password(db, user_session.user, user_session, data)
 
 
+@router.post("/verify-email", status_code=status.HTTP_204_NO_CONTENT)
+def resend_verification(
+    user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> None:
+    """Envía otro enlace de verificación del correo (RF-06). 5 por hora."""
+    key = f"verify:{user.id}"
+    rate_limit.check(rate_limit.reset_limiter, key)
+    rate_limit.reset_limiter.hit(key)
+    accounts.resend_verification(db, user)
+
+
 @router.get("/settings", response_model=SettingsOut)
 def read_settings(user: User = Depends(get_current_user)):
     return user

@@ -42,6 +42,7 @@ class UserOut(BaseModel):
     id: int
     username: str
     email: str
+    email_verified: bool
 
 
 class SettingsOut(BaseModel):
@@ -82,6 +83,10 @@ class PasswordChangeIn(BaseModel):
 
 class PasswordResetRequestIn(BaseModel):
     email: Email
+
+
+class VerifyEmailIn(BaseModel):
+    token: Annotated[str, StringConstraints(min_length=1, max_length=200)]
 
 
 class PasswordResetConfirmIn(BaseModel):

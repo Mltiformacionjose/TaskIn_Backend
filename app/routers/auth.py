@@ -14,6 +14,7 @@ from app.schemas.accounts import (
     PasswordResetRequestIn,
     RegisterIn,
     UserOut,
+    VerifyEmailIn,
 )
 from app.services import accounts
 
@@ -68,6 +69,12 @@ def request_password_reset(
     for key in limit_keys:
         rate_limit.reset_limiter.hit(key)
     accounts.request_password_reset(db, data.email)
+
+
+@router.post("/verify-email", status_code=status.HTTP_204_NO_CONTENT)
+def verify_email(data: VerifyEmailIn, db: Session = Depends(get_db)) -> None:
+    """Confirma el correo con el enlace recibido (RF-06). No hace falta sesión."""
+    accounts.verify_email(db, data)
 
 
 @router.post("/password-reset/confirm", status_code=status.HTTP_204_NO_CONTENT)

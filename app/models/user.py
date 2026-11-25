@@ -58,6 +58,11 @@ class User(Base):
         ),
     )
 
+    @property
+    def email_verified(self) -> bool:
+        """El correo actual está verificado (RF-06)."""
+        return self.email_verified_at is not None
+
     def __repr__(self) -> str:
         return f"User(id={self.id!r}, username={self.username!r})"
 

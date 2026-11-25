@@ -28,6 +28,24 @@ def send_password_reset(user: User, token: str, minutes: int) -> None:
     )
 
 
+def send_email_verification(user: User, token: str, hours: int) -> None:
+    """Enlace para verificar el correo (RF-06), al registrarse o al cambiarlo."""
+    link = f"{settings.frontend_origin}/verify-email?token={token}"
+    send_email(
+        Email(
+            to=user.email,
+            subject="Confirma tu correo de TaskIn",
+            text=(
+                f"Hola, {user.username}:\n\n"
+                "Para confirmar que este correo es tuyo, abre este enlace "
+                f"(caduca en {hours} horas):\n\n"
+                f"{link}\n\n"
+                "Si no has creado una cuenta en TaskIn ni has cambiado tu correo, ignora este mensaje.\n"
+            ),
+        )
+    )
+
+
 def send_task_assigned(recipients: list[User], task: Task, task_list: TaskList, author: User) -> None:
     """Un correo a cada persona recién asignada (ya filtradas por el interruptor)."""
     link = f"{settings.frontend_origin}/lists/{task_list.id}/tasks/{task.id}"

@@ -10,6 +10,10 @@ Cada función es una operación completa y confirma su transacción.
   contraseña actual, porque el correo es la vía para recuperar la cuenta.
 - Contraseña (RF-05): con la contraseña actual; cierra las demás sesiones y
   anula cualquier enlace de recuperación pendiente. La sesión actual sigue.
+- Verificación del correo (RF-06, P-37): al registrarse y al cambiar de
+  correo se envía un enlace de un solo uso que caduca a las 24 horas (en la
+  base, solo su hash). No bloquea el acceso: la app avisa mientras el
+  correo no esté verificado y permite pedir otro enlace.
 - Recuperación (P-09): enlace de un solo uso que caduca a los 30 minutos;
   en la base solo queda su hash. Pedir otro sustituye al anterior. El enlace
   se envía por correo (RF-34; con EMAIL_BACKEND=console, al registro del
@@ -28,18 +32,20 @@ from app.core.security import hash_password, hash_session_token, verify_password
 from app.models import TaskList, User, UserSession
 from app.schemas.accounts import (
     LoginIn,
+    VerifyEmailIn,
     PasswordChangeIn,
     PasswordResetConfirmIn,
     ProfilePatch,
     RegisterIn,
     SettingsPatch,
 )
-from app.services.emails import send_password_reset
+from app.services.emails import send_email_verification, send_password_reset
 from app.services.sessions import create_session, revoke_all_sessions
 
 
 DEFAULT_LIST_NAME = "Mis tareas"
 RESET_DURATION = timedelta(minutes=30)
+VERIFY_DURATION = timedelta(hours=24)
 
 
 def _utc_now() -> datetime:
@@ -73,6 +79,7 @@ def register(db: Session, data: RegisterIn) -> User:
         email=data.email,
         password_hash=hash_password(data.password),
     )
+    token = _issue_verification(user)
     db.add(user)
     db.add(TaskList(name=DEFAULT_LIST_NAME, list_type="personal", owner=user, is_default=True))
     try:
@@ -86,7 +93,54 @@ def register(db: Session, data: RegisterIn) -> User:
         if "uq_users_email" in constraint:
             raise _email_taken() from exc
         raise
+    _send_verification(user, token)
     return user
+
+
+# ---------- Verificación del correo (RF-06)
+
+
+def _issue_verification(user: User, now: datetime | None = None) -> str:
+    """Prepara (sin commit) un enlace nuevo; sustituye al anterior."""
+    token = secrets.token_urlsafe(32)
+    user.verify_token_hash = hash_session_token(token)
+    user.verify_expires_at = (now or _utc_now()) + VERIFY_DURATION
+    return token
+
+
+def _send_verification(user: User, token: str) -> None:
+    send_email_verification(user, token, int(VERIFY_DURATION.total_seconds() // 3600))
+
+
+def resend_verification(db: Session, user: User) -> None:
+    """Envía otro enlace. 409 si el correo ya está verificado."""
+    if user.email_verified:
+        raise ApiError(409, "already_verified", "Tu correo ya está verificado.")
+    token = _issue_verification(user)
+    db.commit()
+    _send_verification(user, token)
+
+
+def verify_email(db: Session, data: VerifyEmailIn, now: datetime | None = None) -> None:
+    """Marca el correo como verificado. Desconocido, usado o caducado: mismo error."""
+    now = now or _utc_now()
+    user = db.scalar(
+        select(User).where(
+            User.verify_token_hash == hash_session_token(data.token),
+            User.verify_expires_at > now,
+        )
+    )
+    if user is None:
+        raise ApiError(
+            400,
+            "invalid_verify_token",
+            "El enlace de verificación no es válido o ha caducado. Pide uno nuevo desde Ajustes.",
+            ["token"],
+        )
+    user.email_verified_at = now
+    user.verify_token_hash = None
+    user.verify_expires_at = None
+    db.commit()
 
 
 # ---------- Acceso
@@ -158,6 +212,11 @@ def update_profile(db: Session, user: User, data: ProfilePatch) -> User:
         other = _find_by_email(db, data.email)
         if other is not None and other.id != user.id:
             raise _email_taken()
+    token = None
+    if email_changes(user, data):
+        # El correo nuevo hay que verificarlo de nuevo (RF-06).
+        user.email_verified_at = None
+        token = _issue_verification(user)
     if data.username is not None:
         user.username = data.username
     if data.email is not None:
@@ -172,6 +231,8 @@ def update_profile(db: Session, user: User, data: ProfilePatch) -> User:
         if "uq_users_email" in constraint:
             raise _email_taken() from exc
         raise
+    if token is not None:
+        _send_verification(user, token)
     return user
 
 
