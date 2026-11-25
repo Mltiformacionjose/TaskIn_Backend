@@ -176,3 +176,24 @@ def test_password_reset_is_always_emailed_even_with_notifications_off(api, outbo
     outbox.clear()
     api.anonymous().post("/api/v1/auth/password-reset/request", json={"email": "nadie@example.com"})
     assert outbox == []
+
+
+def test_smtp_flush_waits_for_pending_deliveries(monkeypatch: pytest.MonkeyPatch) -> None:
+    delivered = []
+    mailer = SmtpMailer()
+    monkeypatch.setattr(mailer, "_deliver", lambda email: delivered.append(email.to))
+    previous = email_module.set_mailer(mailer)
+    try:
+        email_module.send_email(MESSAGE)
+        email_module.flush_emails()
+    finally:
+        email_module.set_mailer(previous)
+    assert delivered == ["ana@example.com"]
+
+
+def test_flush_is_harmless_for_mailers_without_background_threads() -> None:
+    previous = email_module.set_mailer(ConsoleMailer())
+    try:
+        email_module.flush_emails()
+    finally:
+        email_module.set_mailer(previous)
