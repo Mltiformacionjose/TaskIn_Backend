@@ -198,6 +198,13 @@ def delete_task(db: Session, user: User, task_id: int) -> None:
     db.commit()
 
 
+def scope_clause(user_id: int, scope: MyTasksScope):
+    """Condición SQL de «mis tareas» según el alcance (P-34); la usan también las estadísticas."""
+    mine = responsible_clause(user_id)
+    created = (Task.creator_id == user_id) & member_clause(user_id)
+    return {"assigned": mine, "created": created, "all": mine | created}[scope]
+
+
 def my_tasks(db: Session, user: User, scope: MyTasksScope = "all") -> list[MyTaskOut]:
     """Tareas de la persona en todas sus listas (panel «Mis tareas» de WF-001).
 
@@ -207,9 +214,7 @@ def my_tasks(db: Session, user: User, scope: MyTasksScope = "all") -> list[MyTas
     - `all`: la unión de las dos.
     Orden: fecha límite, sin fecha al final, y después antigüedad (P-14).
     """
-    mine = responsible_clause(user.id)
-    created = (Task.creator_id == user.id) & member_clause(user.id)
-    condition = {"assigned": mine, "created": created, "all": mine | created}[scope]
+    condition = scope_clause(user.id, scope)
     rows = db.execute(
         select(Task, TaskList.name)
         .join(TaskList, Task.list_id == TaskList.id)
