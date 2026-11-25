@@ -46,8 +46,19 @@ class ConsoleMailer:
 class SmtpMailer:
     """Envía por SMTP en un hilo aparte; los fallos solo se registran."""
 
+    def __init__(self) -> None:
+        self._threads: list[threading.Thread] = []
+
     def send(self, email: Email) -> None:
-        threading.Thread(target=self._deliver, args=(email,), daemon=True).start()
+        thread = threading.Thread(target=self._deliver, args=(email,), daemon=True)
+        self._threads = [t for t in self._threads if t.is_alive()] + [thread]
+        thread.start()
+
+    def flush(self, timeout: float = SMTP_TIMEOUT_SECONDS * 2) -> None:
+        """Espera a los envíos en curso (para procesos que terminan, como app.jobs)."""
+        for thread in self._threads:
+            thread.join(timeout)
+        self._threads = [t for t in self._threads if t.is_alive()]
 
     def _deliver(self, email: Email) -> None:
         message = EmailMessage()
@@ -93,3 +104,10 @@ def set_mailer(mailer: Mailer) -> Mailer:
 
 def send_email(email: Email) -> None:
     _mailer.send(email)
+
+
+def flush_emails() -> None:
+    """Espera a que salgan los correos en curso, si el emisor envía en segundo plano."""
+    flush = getattr(_mailer, "flush", None)
+    if flush is not None:
+        flush()
