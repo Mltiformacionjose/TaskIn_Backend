@@ -1,4 +1,4 @@
-"""Estadísticas del dashboard con periodo y lista (RF-39)."""
+"""Estadísticas del dashboard con periodo y lista (RF-39) y evolución (RF-40)."""
 
 from datetime import date
 
@@ -8,10 +8,27 @@ from app.schemas.dashboard import StatusCounts
 
 
 class WeekStats(BaseModel):
-    """Semana de lunes a domingo; solo cuenta los días dentro del periodo."""
+    """Semana de lunes a domingo; solo cuenta los días dentro del periodo.
+
+    Evolución (RF-40): `open` son las tareas del alcance pendientes al acabar
+    la semana (o el periodo) y `actions` las entradas del historial de mis
+    listas en esa semana.
+    """
 
     week_start: date
     created: int
+    completed: int
+    open: int
+    actions: int
+
+
+class ContributorStats(BaseModel):
+    """Actividad de una persona en el periodo (RF-40). `user_id` y `username`
+    son null para las cuentas eliminadas. `completed`: tareas que pasó a «Hecha»."""
+
+    user_id: int | None
+    username: str | None
+    actions: int
     completed: int
 
 
@@ -30,6 +47,8 @@ class StatsOut(BaseModel):
     `late` tarde o siguen sin hacer. `completion_rate` = on_time / (on_time
     + late), o null si no hay ninguna. `status` y `by_list` son el estado
     actual de las tareas del alcance (y de la lista, si se filtra).
+    `contributors` (RF-40): quién ha hecho cosas en mis listas (o en la
+    lista filtrada) en el periodo, de más a menos acciones.
     """
 
     start: date
@@ -43,3 +62,4 @@ class StatsOut(BaseModel):
     status: StatusCounts
     weeks: list[WeekStats]
     by_list: list[ListStats]
+    contributors: list[ContributorStats]
