@@ -1,4 +1,5 @@
-"""Pruebas del modelo User frente a la tabla users del modelo de datos v0.6."""
+"""Pruebas del modelo User frente a la tabla users del modelo de datos v0.6
+(más la verificación del correo de la propuesta v0.7, migración 0003)."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -35,6 +36,9 @@ def test_columns_match_the_reference_sql() -> None:
         "reset_token_hash": (True, String, 255),
         "reset_expires_at": (True, DateTime),
         "created_at": (False, DateTime),
+        "email_verified_at": (True, DateTime),
+        "verify_token_hash": (True, String, 255),
+        "verify_expires_at": (True, DateTime),
     }
     assert list(TABLE.columns.keys()) == list(expected)
     for name, (nullable, *kind) in expected.items():
@@ -47,7 +51,7 @@ def test_columns_match_the_reference_sql() -> None:
 
 
 def test_dates_are_timestamptz() -> None:
-    for name in ("reset_expires_at", "created_at"):
+    for name in ("reset_expires_at", "created_at", "email_verified_at", "verify_expires_at"):
         assert TABLE.columns[name].type.timezone is True
 
 
@@ -59,7 +63,13 @@ def test_id_is_identity_by_default() -> None:
 
 def test_constraint_and_index_names_match_the_reference_sql() -> None:
     names = {c.name for c in TABLE.constraints}
-    assert {"users_pkey", "ck_users_reset", "users_reset_token_hash_key"} <= names
+    assert {
+        "users_pkey",
+        "ck_users_reset",
+        "users_reset_token_hash_key",
+        "ck_users_verify",
+        "users_verify_token_hash_key",
+    } <= names
     indexes = {i.name: i.unique for i in TABLE.indexes}
     assert indexes == {"uq_users_username": True, "uq_users_email": True}
 
@@ -140,3 +150,30 @@ def test_required_fields_cannot_be_null(model_session: Session) -> None:
     model_session.add(make_user(password_hash=None))
     with pytest.raises(IntegrityError):
         model_session.flush()
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "verify",
+    [
+        {"verify_token_hash": "token"},
+        {"verify_expires_at": datetime.now(UTC)},
+    ],
+    ids=["token-sin-caducidad", "caducidad-sin-token"],
+)
+def test_verify_token_and_expiry_go_together(
+    model_session: Session,
+    verify: dict[str, object],
+) -> None:
+    model_session.add(make_user(**verify))
+    with pytest.raises(IntegrityError, match="ck_users_verify"):
+        model_session.flush()
+
+
+@pytest.mark.integration
+def test_new_users_start_unverified(model_session: Session) -> None:
+    user = make_user()
+    model_session.add(user)
+    model_session.flush()
+    model_session.refresh(user)
+    assert (user.email_verified_at, user.verify_token_hash) == (None, None)

@@ -93,9 +93,10 @@ def describe(connection: Connection, schema: str) -> dict[str, dict[str, list]]:
 def test_there_is_a_single_head_and_the_first_revision_has_no_parent() -> None:
     scripts = ScriptDirectory.from_config(alembic_config())
 
-    assert scripts.get_heads() == ["0002"]
+    assert scripts.get_heads() == ["0003"]
     assert scripts.get_revision("0001").down_revision is None
     assert scripts.get_revision("0002").down_revision == "0001"
+    assert scripts.get_revision("0003").down_revision == "0002"
 
 
 # ---------- Con la base de pruebas (esquemas temporales)
@@ -132,7 +133,7 @@ def test_upgrade_creates_every_model_table(migrated: tuple[Connection, str]) -> 
     version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
 
     assert tables == MODEL_TABLES | {"alembic_version"}
-    assert version == "0002"
+    assert version == "0003"
 
 
 @pytest.mark.integration
