@@ -15,6 +15,16 @@ Reglas (modelo v0.6 y NEX-DOC-001):
 Cada persona recién asignada recibe el aviso «task_assigned» y el correo de
 asignación (RF-34), salvo quien hace el cambio y quien tiene los avisos
 desactivados. El correo se envía tras el commit (services.emails).
+
+Propuesta v0.8 (P-40):
+- Borrar una tarea la lleva a la papelera (RF-30): deja de verse en todas
+  partes y cualquier miembro de la lista la recupera durante 30 días; después
+  la borra de verdad la tarea diaria (app.jobs.purge_trash). Si la lista
+  también está en la papelera, la tarea solo vuelve con la lista.
+- Fecha límite obligatoria por lista (RF-28): si la lista la exige, una
+  tarea nueva necesita fecha, y una que se edite (título, descripción, fecha
+  o responsables) también. Cambiar solo el estado no la exige: las tareas
+  que ya existían sin fecha no se tocan.
 """
 
 from datetime import datetime, timezone
@@ -25,7 +35,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import ApiError
 from app.models import Invitation, Task, TaskAssignee, TaskList, User
 from app.schemas.tasks import MyTaskOut, MyTasksScope, TaskCreateIn, TaskOut, TaskPatch, TaskStatus
-from app.services.access import get_list_for_member, member_clause
+from app.services.access import get_list_for_member, live_task_clause, member_clause
 from app.services.activity import record
 from app.services.emails import send_task_assigned
 from app.services.notifications import notify_assigned, responsible_clause
@@ -37,6 +47,15 @@ def task_not_found() -> ApiError:
 
 def _invalid_assignees(message: str) -> ApiError:
     return ApiError(422, "validation_error", message, ["assignee_ids"])
+
+
+def _due_date_required() -> ApiError:
+    return ApiError(
+        422, "validation_error", "Esta lista exige fecha límite en cada tarea.", ["due_date"]
+    )
+
+
+DATE_RULE_FIELDS = {"title", "description", "due_date", "assignee_ids"}
 
 
 def _member_ids(db: Session, task_list: TaskList) -> set[int]:
@@ -99,14 +118,16 @@ def _set_assignees(db: Session, task: Task, assignee_ids: list[int]) -> None:
 
 
 def _get_task_for_member(
-    db: Session, task_id: int, user: User, lock: bool = False
+    db: Session, task_id: int, user: User, lock: bool = False, in_trash: bool = False
 ) -> tuple[Task, TaskList]:
     """La tarea y su lista si la persona es miembro; si no, 404. Con `lock`,
-    la fila de la tarea queda bloqueada hasta el commit (ediciones a la vez)."""
+    la fila de la tarea queda bloqueada hasta el commit (ediciones a la vez).
+    Con `in_trash`, solo una tarea de la papelera (para recuperarla)."""
+    deleted = Task.deleted_at.is_not(None) if in_trash else Task.deleted_at.is_(None)
     query = (
         select(Task, TaskList)
         .join(TaskList, Task.list_id == TaskList.id)
-        .where(Task.id == task_id, member_clause(user.id))
+        .where(Task.id == task_id, deleted, member_clause(user.id))
     )
     if lock:
         query = query.with_for_update(of=Task).execution_options(populate_existing=True)
@@ -120,7 +141,7 @@ def list_tasks(
     db: Session, user: User, list_id: int, status: TaskStatus | None = None
 ) -> list[TaskOut]:
     task_list = get_list_for_member(db, list_id, user)
-    query = select(Task).where(Task.list_id == task_list.id)
+    query = select(Task).where(Task.list_id == task_list.id, Task.deleted_at.is_(None))
     if status is not None:
         query = query.where(Task.status == status)
     tasks = db.scalars(
@@ -132,6 +153,8 @@ def list_tasks(
 
 def create_task(db: Session, user: User, list_id: int, data: TaskCreateIn) -> TaskOut:
     task_list = get_list_for_member(db, list_id, user)
+    if task_list.due_date_required and data.due_date is None:
+        raise _due_date_required()
     assignee_ids = _check_assignees(db, task_list, data.assignee_ids)
     task = Task(
         list_id=task_list.id,
@@ -169,6 +192,13 @@ def update_task(db: Session, user: User, task_id: int, data: TaskPatch) -> TaskO
             "Alguien ha cambiado esta tarea mientras la editabas. Revisa los cambios y vuelve a guardar.",
         )
 
+    if (
+        task_list.due_date_required
+        and changes.keys() & DATE_RULE_FIELDS
+        and changes.get("due_date", task.due_date) is None
+    ):
+        raise _due_date_required()
+
     recipients: list[User] = []
     edited = False  # para el historial (RF-31): ¿cambió algo además del estado?
     if "assignee_ids" in changes:
@@ -205,18 +235,30 @@ def update_task(db: Session, user: User, task_id: int, data: TaskPatch) -> TaskO
 
 
 def delete_task(db: Session, user: User, task_id: int) -> None:
+    """La lleva a la papelera (RF-30). Sus responsables se conservan para
+    cuando se recupere."""
     task, task_list = _get_task_for_member(db, task_id, user)
-    # La entrada guarda el título; al borrar la tarea, su task_id pasa a NULL.
+    task.deleted_at = datetime.now(timezone.utc)
+    task.deleted_by_id = user.id
     record(db, task_list.id, user, "task_deleted", task=task)
-    db.flush()
-    db.execute(delete(Task).where(Task.id == task.id))
     db.commit()
+
+
+def restore_task(db: Session, user: User, task_id: int) -> TaskOut:
+    """Cualquier miembro de la lista la saca de la papelera (RF-30)."""
+    task, task_list = _get_task_for_member(db, task_id, user, in_trash=True)
+    task.deleted_at = None
+    task.deleted_by_id = None
+    record(db, task_list.id, user, "task_restored", task=task)
+    db.commit()
+    db.refresh(task)
+    return _task_out(db, task)
 
 
 def scope_clause(user_id: int, scope: MyTasksScope):
     """Condición SQL de «mis tareas» según el alcance (P-34); la usan también las estadísticas."""
     mine = responsible_clause(user_id)
-    created = (Task.creator_id == user_id) & member_clause(user_id)
+    created = (Task.creator_id == user_id) & member_clause(user_id) & live_task_clause()
     return {"assigned": mine, "created": created, "all": mine | created}[scope]
 
 

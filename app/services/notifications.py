@@ -10,6 +10,8 @@ invitación recibida. Reglas (regla 10 del modelo v0.6):
   para los responsables; en una lista personal, para su propietario.
 - Se consultan los avisos de los últimos 30 días, del más reciente al más
   antiguo.
+- Papelera (v0.8): los avisos de tareas o listas en la papelera no se
+  muestran (vuelven si se recuperan) y las tareas borradas no vencen.
 """
 
 from datetime import date, datetime, timedelta, timezone
@@ -21,6 +23,7 @@ from sqlalchemy.orm import Session, aliased
 from app.core.errors import ApiError
 from app.models import Invitation, Notification, Task, TaskAssignee, TaskList, User
 from app.schemas.notifications import NotificationOut
+from app.services.access import live_task_clause
 
 HISTORY = timedelta(days=30)
 
@@ -74,7 +77,8 @@ def notify_assigned(db: Session, task_id: int, user_ids: set[int], author: User)
 
 
 def responsible_clause(user_id: int):
-    """Condición SQL «user_id responde de Task»: responsable, o dueño de su lista personal."""
+    """Condición SQL «user_id responde de Task»: responsable, o dueño de su
+    lista personal. Nunca una tarea de la papelera."""
     assigned = exists().where(TaskAssignee.task_id == Task.id, TaskAssignee.user_id == user_id)
     own_list = aliased(TaskList)  # alias: no se correlaciona con un TaskList de fuera
     personal = exists().where(
@@ -82,7 +86,7 @@ def responsible_clause(user_id: int):
         own_list.list_type == "personal",
         own_list.owner_id == user_id,
     )
-    return or_(assigned, personal)
+    return and_(live_task_clause(), or_(assigned, personal))
 
 
 def create_overdue(db: Session, user: User, on: date | None = None) -> list[int]:
@@ -141,7 +145,12 @@ def list_notifications(db: Session, user: User) -> list[NotificationOut]:
     since = datetime.now(timezone.utc) - HISTORY
     rows = db.execute(
         _query()
-        .where(and_(Notification.user_id == user.id, Notification.created_at >= since))
+        .where(
+            Notification.user_id == user.id,
+            Notification.created_at >= since,
+            or_(Task.id.is_(None), Task.deleted_at.is_(None)),
+            or_(TaskList.id.is_(None), TaskList.deleted_at.is_(None)),
+        )
         .order_by(Notification.created_at.desc(), Notification.id.desc())
     )
     return [_row_out(row) for row in rows]

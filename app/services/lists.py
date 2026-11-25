@@ -5,14 +5,21 @@ Reglas (modelo v0.6 y NEX-DOC-001):
 - Quien crea una lista es su propietario; una lista nueva nunca es la lista
   por defecto (RF-08, RF-09).
 - Solo el propietario borra la lista; «Mis tareas» no se borra (regla 2,
-  RF-17). Borrar es definitivo: la base borra en cascada tareas,
-  responsables, invitaciones y avisos.
+  RF-17). Borrar la lleva a la papelera (RF-18, v0.8): nadie la ve, salvo su
+  propietario en la papelera, que la recupera con todo lo que tenía durante
+  30 días. Después la tarea diaria (app.jobs.purge_trash) la borra de
+  verdad, y la base borra en cascada tareas, responsables, invitaciones y
+  avisos.
+- El propietario decide si la lista exige fecha límite en sus tareas
+  (RF-28, v0.8).
 - Solo el propietario edita el nombre y la descripción. Una lista personal
   puede pasar a compartida (RF-16), pero no al revés, y «Mis tareas» sigue
   siendo personal.
 """
 
-from sqlalchemy import delete, func, literal, select
+from datetime import datetime, timezone
+
+from sqlalchemy import func, literal, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
@@ -29,6 +36,7 @@ def create_list(db: Session, user: User, data: ListCreateIn) -> TaskList:
         list_type=data.list_type,
         owner_id=user.id,
         is_default=False,
+        due_date_required=data.due_date_required,
     )
     db.add(task_list)
     db.commit()
@@ -41,11 +49,13 @@ def list_summaries(db: Session, user: User) -> list[ListSummaryOut]:
     Primero «Mis tareas»; después, de la más antigua a la más reciente.
     """
     task_count = (
-        select(func.count()).where(Task.list_id == TaskList.id).scalar_subquery()
+        select(func.count())
+        .where(Task.list_id == TaskList.id, Task.deleted_at.is_(None))
+        .scalar_subquery()
     )
     done_count = (
         select(func.count())
-        .where(Task.list_id == TaskList.id, Task.status == "done")
+        .where(Task.list_id == TaskList.id, Task.deleted_at.is_(None), Task.status == "done")
         .scalar_subquery()
     )
     accepted_count = (
@@ -123,5 +133,21 @@ def delete_list(db: Session, user: User, list_id: int) -> None:
     require_owner(task_list, user, "eliminarla")
     if task_list.is_default:
         raise ApiError(409, "default_list", "La lista «Mis tareas» no se puede eliminar.")
-    db.execute(delete(TaskList).where(TaskList.id == task_list.id))
+    task_list.deleted_at = datetime.now(timezone.utc)
+    record(db, task_list.id, user, "list_deleted")
     db.commit()
+
+
+def restore_list(db: Session, user: User, list_id: int) -> TaskList:
+    """Solo su propietario la saca de la papelera (RF-18); vuelve con todo."""
+    task_list = db.scalar(
+        select(TaskList).where(
+            TaskList.id == list_id, TaskList.owner_id == user.id, TaskList.deleted_at.is_not(None)
+        )
+    )
+    if task_list is None:
+        raise ApiError(404, "not_found", "La lista no está en tu papelera.")
+    task_list.deleted_at = None
+    record(db, task_list.id, user, "list_restored")
+    db.commit()
+    return task_list

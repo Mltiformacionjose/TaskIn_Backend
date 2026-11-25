@@ -6,13 +6,19 @@ aceptada. Quien no es miembro recibe 404, como si la lista no existiera
 propietario recibe 403.
 
 Lo usan los servicios de listas, tareas e invitaciones.
+
+Papelera (RF-18, RF-30; propuesta v0.8): una lista en la papelera no tiene
+miembros a efectos de acceso (404 para todos; su propietario la ve solo en
+la papelera) y una tarea en la papelera no aparece en ninguna consulta.
+`member_clause` ya excluye las listas borradas; `live_task_clause` excluye
+además las tareas borradas y las de listas borradas.
 """
 
-from sqlalchemy import ColumnElement, exists, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import ColumnElement, and_, exists, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from app.core.errors import ApiError
-from app.models import Invitation, TaskList, User
+from app.models import Invitation, Task, TaskList, User
 
 
 def list_not_found() -> ApiError:
@@ -29,8 +35,21 @@ def accepted_member_clause(user_id: int) -> ColumnElement[bool]:
 
 
 def member_clause(user_id: int) -> ColumnElement[bool]:
-    """Condición SQL «user_id es miembro de TaskList» (propietario o aceptado)."""
-    return or_(TaskList.owner_id == user_id, accepted_member_clause(user_id))
+    """Condición SQL «user_id es miembro de TaskList» (propietario o aceptado),
+    si la lista no está en la papelera."""
+    return and_(
+        TaskList.deleted_at.is_(None),
+        or_(TaskList.owner_id == user_id, accepted_member_clause(user_id)),
+    )
+
+
+def live_task_clause() -> ColumnElement[bool]:
+    """Condición SQL «Task no está en la papelera ni su lista tampoco»."""
+    live_list = aliased(TaskList)  # alias: no se correlaciona con un TaskList de fuera
+    return and_(
+        Task.deleted_at.is_(None),
+        exists().where(live_list.id == Task.list_id, live_list.deleted_at.is_(None)),
+    )
 
 
 def get_list_for_member(db: Session, list_id: int, user: User) -> TaskList:

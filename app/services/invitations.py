@@ -18,6 +18,9 @@ Reglas (NEX-DOC-001 §4.5 y modelo v0.6, reglas 4 a 7):
 - Al invitar se crea el aviso «invitation_received» si el invitado tiene
   los avisos activados.
 
+Las invitaciones de una lista que está en la papelera (v0.8) no se ven ni
+se responden: 404 hasta que se recupere.
+
 Invitaciones que no son tuyas, o que no son de esa lista: 404. Invitación
 tuya que ya no está pendiente: 409.
 """
@@ -148,7 +151,11 @@ def received_invitations(db: Session, user: User) -> list[InvitationOut]:
     """Invitaciones pendientes que he recibido, de la más reciente a la más antigua."""
     rows = db.execute(
         _query()
-        .where(Invitation.invited_user_id == user.id, Invitation.status == "pending")
+        .where(
+            Invitation.invited_user_id == user.id,
+            Invitation.status == "pending",
+            TaskList.deleted_at.is_(None),  # una lista en la papelera no invita (v0.8)
+        )
         .order_by(Invitation.created_at.desc(), Invitation.id.desc())
     )
     return [_row_out(row) for row in rows]
@@ -158,6 +165,8 @@ def _respond(db: Session, user: User, invitation_id: int, status: str) -> Invita
     invitation = db.get(Invitation, invitation_id)
     if invitation is None or invitation.invited_user_id != user.id:
         raise invitation_not_found()
+    if db.get(TaskList, invitation.list_id).deleted_at is not None:
+        raise invitation_not_found()  # la lista está en la papelera (v0.8)
     if invitation.status != "pending":
         raise _not_pending()
     invitation.status = status

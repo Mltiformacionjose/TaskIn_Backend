@@ -1,4 +1,4 @@
-"""Rutas de listas: /lists (RF-08 a RF-10, RF-16, RF-17, RF-24, RF-31). Delegan en services.lists y services.activity."""
+"""Rutas de listas: /lists (RF-08 a RF-10, RF-16 a RF-18, RF-24, RF-28, RF-31). Delegan en services.lists y services.activity."""
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
@@ -48,8 +48,16 @@ def update_list(
 def delete_list(
     list_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> None:
-    """Solo el propietario; «Mis tareas» no se elimina (409)."""
+    """Solo el propietario; la lleva a la papelera 30 días (RF-18). «Mis tareas» no se elimina (409)."""
     lists.delete_list(db, user, list_id)
+
+
+@router.post("/{list_id}/restore", response_model=ListOut)
+def restore_list(
+    list_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+):
+    """Solo su propietario la saca de la papelera, con todas sus tareas (RF-18)."""
+    return lists.restore_list(db, user, list_id)
 
 
 @router.get("/{list_id}/members", response_model=list[MemberOut])

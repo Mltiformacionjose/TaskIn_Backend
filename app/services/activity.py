@@ -6,7 +6,8 @@ vez. Se registra en todas las listas, también en las personales: así cada
 cambio de estado de una tarea queda guardado con su autor y su hora (RN-16,
 RF-32).
 
-Lo ven los miembros de la lista, del más reciente al más antiguo.
+Lo ven los miembros de la lista, del más reciente al más antiguo. Si quien
+hizo la acción eliminó su cuenta (RF-07, v0.8), la entrada sigue sin autor.
 """
 
 from sqlalchemy import select
@@ -56,9 +57,10 @@ def list_activity(
 ) -> list[ActivityOut]:
     task_list: TaskList = get_list_for_member(db, list_id, user)
     query = (
-        select(Activity, _Actor.username, _Target.username)
-        .join(_Actor, Activity.actor_id == _Actor.id)
+        select(Activity, _Actor.username, _Target.username, Task.deleted_at)
+        .outerjoin(_Actor, Activity.actor_id == _Actor.id)
         .outerjoin(_Target, Activity.target_user_id == _Target.id)
+        .outerjoin(Task, Activity.task_id == Task.id)
         .where(Activity.list_id == task_list.id)
     )
     if task_id is not None:
@@ -70,12 +72,13 @@ def list_activity(
             action=entry.action,
             actor_id=entry.actor_id,
             actor_username=actor,
-            task_id=entry.task_id,
+            # Sin enlace a una tarea de la papelera: abrirla daría 404.
+            task_id=entry.task_id if trashed_at is None else None,
             task_title=entry.task_title,
             target_user_id=entry.target_user_id,
             target_username=target,
             detail=entry.detail,
             created_at=entry.created_at,
         )
-        for entry, actor, target in rows
+        for entry, actor, target, trashed_at in rows
     ]

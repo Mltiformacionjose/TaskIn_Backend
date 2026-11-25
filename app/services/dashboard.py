@@ -3,7 +3,8 @@
 - Mis tareas: las que tengo asignadas y todas las de mis listas personales
   (D-21). Sus totales por estado son `assigned`.
 - `created`: tareas que he creado en listas de las que sigo siendo miembro.
-- Próximas: sin hacer y con fecha entre hoy y dentro de 2 días (RN-13).
+- Próximas: sin hacer y con fecha entre hoy y dentro de la antelación de
+  cada persona (2 días por defecto, RN-13; configurable, RF-27, v0.8).
 - Vencidas: sin hacer y con fecha anterior a hoy. Sin fecha no cuentan.
 - Sin periodo en el MVP (P-10). Al consultarlo se crean los avisos de
   vencimiento que falten (ADR-0010).
@@ -16,10 +17,8 @@ from sqlalchemy.orm import Session
 
 from app.models import Task, TaskList, User
 from app.schemas.dashboard import DashboardOut, DashboardTask, StatusCounts
-from app.services.access import member_clause
 from app.services.notifications import create_overdue, responsible_clause, today
-
-UPCOMING_DAYS = 2
+from app.services.tasks import scope_clause
 
 
 def _counts(db: Session, condition) -> StatusCounts:
@@ -65,9 +64,9 @@ def dashboard(db: Session, user: User) -> DashboardOut:
     return DashboardOut(
         today=now,
         assigned=_counts(db, mine),
-        created=_counts(db, (Task.creator_id == user.id) & member_clause(user.id)),
+        created=_counts(db, scope_clause(user.id, "created")),
         upcoming=_tasks(
-            db, mine, pending, Task.due_date >= now, Task.due_date <= now + timedelta(days=UPCOMING_DAYS)
+            db, mine, pending, Task.due_date >= now, Task.due_date <= now + timedelta(days=user.due_soon_days)
         ),
         overdue=_tasks(db, mine, pending, Task.due_date < now),
     )

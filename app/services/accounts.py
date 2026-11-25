@@ -1,4 +1,4 @@
-"""Cuentas de usuario: registro, acceso, ajustes y recuperación (RF-01 a RF-04).
+"""Cuentas de usuario: registro, acceso, ajustes, recuperación y baja (RF-01 a RF-07, RF-27).
 
 Cada función es una operación completa y confirma su transacción.
 
@@ -18,18 +18,21 @@ Cada función es una operación completa y confirma su transacción.
   en la base solo queda su hash. Pedir otro sustituye al anterior. El enlace
   se envía por correo (RF-34; con EMAIL_BACKEND=console, al registro del
   servidor). Cambiar la contraseña cierra todas las sesiones.
+- Ajustes: avisos activados o no y, con la propuesta v0.8, la antelación de
+  «próxima a vencer» (RF-27).
+- Eliminar la cuenta (RF-07, v0.8): ver `delete_account`.
 """
 
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
 from app.core.security import hash_password, hash_session_token, verify_password
-from app.models import TaskList, User, UserSession
+from app.models import Invitation, TaskList, User, UserSession
 from app.schemas.accounts import (
     LoginIn,
     VerifyEmailIn,
@@ -39,6 +42,7 @@ from app.schemas.accounts import (
     RegisterIn,
     SettingsPatch,
 )
+from app.services.activity import record
 from app.services.emails import send_email_verification, send_password_reset
 from app.services.sessions import create_session, revoke_all_sessions
 
@@ -170,9 +174,59 @@ def logout(db: Session, user_session: UserSession) -> None:
 
 
 def update_settings(db: Session, user: User, data: SettingsPatch) -> User:
-    user.notifications_enabled = data.notifications_enabled
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(user, field, value)
     db.commit()
     return user
+
+
+# ---------- Eliminar la cuenta (RF-07, propuesta v0.8)
+
+
+def delete_account(db: Session, user: User) -> None:
+    """Borra la cuenta y lo que solo era suyo (NEX-DOC-001 §8).
+
+    - 409 `owns_shared_lists` si es propietaria de listas compartidas (fuera
+      de la papelera): antes hay que transferirlas o eliminarlas.
+    - Se borran sus listas personales y lo que tenga en la papelera, con sus
+      tareas; sus sesiones, invitaciones, avisos y asignaciones.
+    - En las listas de otras personas deja de participar (queda «abandonó la
+      lista» en el historial) y sus tareas siguen, con autor «usuario
+      eliminado» (creator_id y actor_id a NULL, ON DELETE SET NULL).
+
+    La contraseña actual la comprueba antes la ruta (límite de intentos).
+    """
+    shared = db.scalars(
+        select(TaskList.name)
+        .where(
+            TaskList.owner_id == user.id,
+            TaskList.list_type == "shared",
+            TaskList.deleted_at.is_(None),
+        )
+        .order_by(TaskList.created_at, TaskList.id)
+    ).all()
+    if shared:
+        names = ", ".join(f"«{name}»" for name in shared)
+        raise ApiError(
+            409,
+            "owns_shared_lists",
+            f"Antes de eliminar tu cuenta, transfiere o elimina tus listas compartidas: {names}.",
+        )
+    joined = db.scalars(
+        select(Invitation.list_id)
+        .join(TaskList, Invitation.list_id == TaskList.id)
+        .where(
+            Invitation.invited_user_id == user.id,
+            Invitation.status == "accepted",
+            TaskList.deleted_at.is_(None),
+        )
+    ).all()
+    for list_id in joined:
+        record(db, list_id, user, "member_left", target_user_id=user.id)
+    db.flush()
+    db.execute(delete(TaskList).where(TaskList.owner_id == user.id))
+    db.execute(delete(User).where(User.id == user.id))
+    db.commit()
 
 
 # ---------- Perfil y contraseña (RF-05)

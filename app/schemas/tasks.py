@@ -65,7 +65,7 @@ class TaskOut(BaseModel):
     description: str | None
     due_date: date | None
     status: TaskStatus
-    creator_id: int
+    creator_id: int | None  # null si quien la creó eliminó su cuenta (RF-07)
     assignee_ids: list[int]
     completed_at: datetime | None
     created_at: datetime

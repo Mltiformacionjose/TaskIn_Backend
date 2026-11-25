@@ -1,14 +1,15 @@
-"""Rutas de la persona que ha iniciado sesión: /me (RF-02, RF-04, RF-05, RF-36, RF-38)."""
+"""Rutas de la persona que ha iniciado sesión: /me (RF-02, RF-04 a RF-07, RF-27, RF-36, RF-38)."""
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
 from app.core import rate_limit
 from app.core.errors import ApiError
 from app.db.session import get_db
-from app.dependencies.auth import get_current_session, get_current_user
+from app.dependencies.auth import clear_session_cookie, get_current_session, get_current_user
 from app.models import User, UserSession
 from app.schemas.accounts import (
+    AccountDeleteIn,
     PasswordChangeIn,
     ProfilePatch,
     SettingsOut,
@@ -61,6 +62,22 @@ def change_password(
     accounts.change_password(db, user_session.user, user_session, data)
 
 
+@router.post("/delete", status_code=status.HTTP_204_NO_CONTENT)
+def delete_account(
+    data: AccountDeleteIn,
+    response: Response,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    """Elimina la cuenta con la contraseña actual (RF-07) y borra la cookie.
+
+    409 si aún es propietaria de listas compartidas.
+    """
+    _password_attempt(user, data.current_password)
+    accounts.delete_account(db, user)
+    clear_session_cookie(response)
+
+
 @router.post("/verify-email", status_code=status.HTTP_204_NO_CONTENT)
 def resend_verification(
     user: User = Depends(get_current_user), db: Session = Depends(get_db)
@@ -83,7 +100,7 @@ def update_settings(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Activa o desactiva los avisos internos."""
+    """Avisos internos activados o no y antelación de «próxima a vencer» (1 a 14 días)."""
     return accounts.update_settings(db, user, data)
 
 
