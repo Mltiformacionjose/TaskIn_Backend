@@ -93,10 +93,11 @@ def describe(connection: Connection, schema: str) -> dict[str, dict[str, list]]:
 def test_there_is_a_single_head_and_the_first_revision_has_no_parent() -> None:
     scripts = ScriptDirectory.from_config(alembic_config())
 
-    assert scripts.get_heads() == ["0003"]
+    assert scripts.get_heads() == ["0004"]
     assert scripts.get_revision("0001").down_revision is None
     assert scripts.get_revision("0002").down_revision == "0001"
     assert scripts.get_revision("0003").down_revision == "0002"
+    assert scripts.get_revision("0004").down_revision == "0003"
 
 
 # ---------- Con la base de pruebas (esquemas temporales)
@@ -133,7 +134,7 @@ def test_upgrade_creates_every_model_table(migrated: tuple[Connection, str]) -> 
     version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
 
     assert tables == MODEL_TABLES | {"alembic_version"}
-    assert version == "0003"
+    assert version == "0004"
 
 
 @pytest.mark.integration
@@ -185,3 +186,28 @@ def test_downgrade_removes_every_table(migrated: tuple[Connection, str]) -> None
     )
     assert tables == {"alembic_version"}
     assert connection.execute(text("SELECT count(*) FROM alembic_version")).scalar() == 0
+
+
+@pytest.mark.integration
+def test_downgrade_to_v07_drops_what_v07_cannot_store(migrated: tuple[Connection, str]) -> None:
+    """0004 → 0003: lo que está en la papelera y las tareas sin autor se borran."""
+    connection, _ = migrated
+    run = lambda sql: connection.execute(text(sql))  # noqa: E731
+    ana = run("INSERT INTO users (username, email, password_hash) VALUES ('ana', 'a@x.es', 'h') RETURNING id").scalar()
+    live = run(f"INSERT INTO task_lists (name, list_type, owner_id) VALUES ('Viva', 'shared', {ana}) RETURNING id").scalar()
+    run(f"INSERT INTO task_lists (name, list_type, owner_id, deleted_at) VALUES ('Borrada', 'shared', {ana}, now())")
+    run(f"INSERT INTO tasks (list_id, title, creator_id) VALUES ({live}, 'Se queda', {ana})")
+    run(f"INSERT INTO tasks (list_id, title, creator_id, deleted_at) VALUES ({live}, 'Papelera', {ana}, now())")
+    run(f"INSERT INTO tasks (list_id, title, creator_id) VALUES ({live}, 'Sin autor', NULL)")
+    run(f"INSERT INTO activities (list_id, actor_id, action) VALUES ({live}, {ana}, 'list_restored')")
+    run(f"INSERT INTO activities (list_id, actor_id, action) VALUES ({live}, {ana}, 'list_updated')")
+    connection.commit()
+
+    command.downgrade(alembic_config(connection), "0003")
+    connection.commit()
+
+    assert run("SELECT name FROM task_lists").scalars().all() == ["Viva"]
+    assert run("SELECT title FROM tasks").scalars().all() == ["Se queda"]
+    assert run("SELECT action FROM activities").scalars().all() == ["list_updated"]
+    columns = set(run("SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema()").scalars())
+    assert not {"deleted_at", "deleted_by_id", "due_soon_days", "due_date_required"} & columns

@@ -73,6 +73,7 @@ def test_create_a_shared_list(api) -> None:
         "list_type": "shared",
         "owner_id": ana.user_id,
         "is_default": False,
+        "due_date_required": False,
     }
 
 
@@ -135,6 +136,7 @@ def test_my_lists_show_the_default_one_first_with_their_counts(
         "list_type": "personal",
         "owner_id": ana.user_id,
         "is_default": True,
+        "due_date_required": False,
         "task_count": 0,
         "done_count": 0,
         "member_count": 1,
@@ -211,7 +213,10 @@ def test_members_are_the_owner_first_and_then_who_accepted(api, model_session: S
 # ---------- Borrar (RF-17)
 
 
-def test_owner_deletes_a_list_with_everything_inside(api, model_session: Session) -> None:
+def test_owner_sends_a_list_to_the_trash_keeping_everything_inside(
+    api, model_session: Session
+) -> None:
+    """RF-18 (v0.8): nadie la ve, pero sus tareas e invitaciones siguen en la base."""
     ana = api.person("ana")
     luis = api.person("luis")
     team = create(ana).json()["id"]
@@ -222,10 +227,13 @@ def test_owner_deletes_a_list_with_everything_inside(api, model_session: Session
 
     assert response.status_code == 204
     model_session.expire_all()
-    assert model_session.get(TaskList, team) is None
-    assert model_session.scalar(select(func.count()).select_from(Task)) == 0
-    assert model_session.scalar(select(func.count()).select_from(Invitation)) == 0
+    assert model_session.get(TaskList, team).deleted_at is not None
+    assert model_session.scalar(select(func.count()).select_from(Task)) == 1
+    assert model_session.scalar(select(func.count()).select_from(Invitation)) == 1
     assert ana.get(f"/api/v1/lists/{team}").status_code == 404
+    assert luis.get(f"/api/v1/lists/{team}").status_code == 404
+    assert [lst["name"] for lst in ana.get("/api/v1/lists").json()] == ["Mis tareas"]
+    assert [lst["name"] for lst in luis.get("/api/v1/lists").json()] == ["Mis tareas"]
 
 
 def test_the_default_list_cannot_be_deleted(api) -> None:

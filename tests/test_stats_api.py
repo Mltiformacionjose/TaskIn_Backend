@@ -1,4 +1,4 @@
-"""Estadísticas con periodo y lista (RF-39): GET /dashboard/stats.
+"""Estadísticas con periodo y lista (RF-39) y evolución (RF-40): GET /dashboard/stats.
 
 Aplicación real sobre taskin_test (esquema temporal). Las fechas de creación
 y finalización se fijan directamente en la base para controlar el periodo.
@@ -72,8 +72,10 @@ def test_created_and_completed_are_counted_by_week(ana, model_session: Session) 
 
     assert (body["created"], body["completed"]) == (2, 1)
     assert body["weeks"] == [
-        {"week_start": last_week.isoformat(), "created": 2, "completed": 0},
-        {"week_start": monday.isoformat(), "created": 0, "completed": 1},
+        # open: pendientes al acabar la semana (C se creó antes del periodo).
+        # actions: el historial registra las tres creaciones hoy.
+        {"week_start": last_week.isoformat(), "created": 2, "completed": 0, "open": 3, "actions": 0},
+        {"week_start": monday.isoformat(), "created": 0, "completed": 1, "open": 2, "actions": 3},
     ]
     # El estado actual cuenta todas las tareas, también las de fuera del periodo.
     assert body["status"] == {"todo": 2, "in_progress": 0, "done": 1, "total": 3}
@@ -149,3 +151,55 @@ def test_bad_parameters_and_no_session(api, ana) -> None:
     assert error(ana.get("/api/v1/dashboard/stats?scope=otro")) == (422, "validation_error")
     assert error(ana.get("/api/v1/dashboard/stats?start=ayer")) == (422, "validation_error")
     assert error(api.anonymous().get("/api/v1/dashboard/stats")) == (401, "not_authenticated")
+
+
+# ---------- Evolución y actividad (RF-40)
+
+
+def test_contributors_rank_who_did_most_in_my_lists(api) -> None:
+    ana, luis, eva = api.person("ana"), api.person("luis"), api.person("eva")
+    team = ana.post("/api/v1/lists", json={"name": "Equipo", "list_type": "shared"}).json()["id"]
+    invitation = ana.post(f"/api/v1/lists/{team}/invitations", json={"identifier": "luis"}).json()
+    luis.post(f"/api/v1/invitations/{invitation['id']}/accept")  # 1 acción de luis
+    for title in ("A", "B"):
+        task = new_task(luis, team, title=title)  # 2 más
+        luis.patch(f"/api/v1/tasks/{task['id']}", json={"status": "done"})  # 2 más, completadas
+    new_task(ana, team, title="C")
+    new_task(eva, default_list(eva), title="Ajena")  # otra lista: no cuenta
+
+    body = ana.get("/api/v1/dashboard/stats").json()
+
+    assert body["contributors"] == [
+        {"user_id": luis.user_id, "username": "luis", "actions": 5, "completed": 2},
+        {"user_id": ana.user_id, "username": "ana", "actions": 1, "completed": 0},
+    ]
+    assert body["weeks"][-1]["actions"] == 6
+    assert body["weeks"][-1]["open"] == 1
+
+    # Filtrada por mi lista personal: no hay actividad.
+    personal = ana.get(f"/api/v1/dashboard/stats?list_id={default_list(ana)}").json()
+    assert personal["contributors"] == []
+
+
+def test_deleted_accounts_appear_without_name(api) -> None:
+    ana, luis = api.person("ana"), api.person("luis")
+    team = ana.post("/api/v1/lists", json={"name": "Equipo", "list_type": "shared"}).json()["id"]
+    invitation = ana.post(f"/api/v1/lists/{team}/invitations", json={"identifier": "luis"}).json()
+    luis.post(f"/api/v1/invitations/{invitation['id']}/accept")
+    new_task(luis, team, title="De Luis")
+    luis.post("/api/v1/me/delete", json={"current_password": "luis-contraseña-larga"})
+
+    contributors = ana.get("/api/v1/dashboard/stats").json()["contributors"]
+
+    # member_joined, task_created y member_left (al eliminar la cuenta).
+    assert contributors == [{"user_id": None, "username": None, "actions": 3, "completed": 0}]
+
+
+def test_activity_outside_the_period_is_not_counted(ana) -> None:
+    new_task(ana, default_list(ana), title="Hoy")
+    yesterday = TODAY - timedelta(days=1)
+
+    body = ana.get(f"/api/v1/dashboard/stats?start={yesterday - timedelta(days=7)}&end={yesterday}").json()
+
+    assert body["contributors"] == []
+    assert sum(w["actions"] for w in body["weeks"]) == 0

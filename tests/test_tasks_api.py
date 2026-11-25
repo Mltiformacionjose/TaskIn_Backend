@@ -269,13 +269,18 @@ def test_non_members_cannot_edit(team) -> None:
 # ---------- Borrar (RF-19)
 
 
-def test_any_member_deletes_a_task_with_its_assignees(team, model_session: Session) -> None:
+def test_any_member_sends_a_task_to_the_trash(team, model_session: Session) -> None:
+    """RF-30 (v0.8): deja de verse, pero conserva sus responsables para recuperarla."""
     ana, luis, _, list_id = team
     task_id = new_task(ana, list_id, assignee_ids=[luis.user_id]).json()["id"]
 
     assert luis.delete(f"/api/v1/tasks/{task_id}").status_code == 204
     assert ana.get(f"/api/v1/tasks/{task_id}").status_code == 404
-    assert model_session.scalar(select(func.count()).select_from(TaskAssignee)) == 0
+    assert ana.get(f"/api/v1/lists/{list_id}/tasks").json() == []
+    assert ana.patch(f"/api/v1/tasks/{task_id}", json={"title": "x"}).status_code == 404
+    assert ana.delete(f"/api/v1/tasks/{task_id}").status_code == 404
+    model_session.expire_all()
+    assert model_session.scalar(select(func.count()).select_from(TaskAssignee)) == 1
 
 
 def test_non_members_cannot_delete(team) -> None:

@@ -192,11 +192,14 @@ def test_notifications_are_on_by_default_and_can_be_turned_off(
     user_id = register(client).json()["id"]
     login(client)
 
-    assert client.get("/api/v1/me/settings").json() == {"notifications_enabled": True}
+    assert client.get("/api/v1/me/settings").json() == {
+        "notifications_enabled": True,
+        "due_soon_days": 2,
+    }
     response = client.patch("/api/v1/me/settings", json={"notifications_enabled": False})
 
     assert response.status_code == 200
-    assert response.json() == {"notifications_enabled": False}
+    assert response.json() == {"notifications_enabled": False, "due_soon_days": 2}
     model_session.expire_all()
     assert model_session.get(User, user_id).notifications_enabled is False
 

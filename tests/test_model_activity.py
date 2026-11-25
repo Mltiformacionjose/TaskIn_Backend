@@ -1,4 +1,4 @@
-"""Pruebas del modelo Activity (tabla activities, propuesta v0.7, migración 0003)."""
+"""Pruebas del modelo Activity (tabla activities, propuestas v0.7 y v0.8, migraciones 0003 y 0004)."""
 
 import pytest
 from sqlalchemy import DateTime, String, delete, select
@@ -32,7 +32,7 @@ def test_columns_and_nullability() -> None:
     expected = {
         "id": False,
         "list_id": False,
-        "actor_id": False,
+        "actor_id": True,  # v0.8: NULL si la cuenta se elimina
         "action": False,
         "task_id": True,
         "task_title": True,
@@ -52,9 +52,9 @@ def test_foreign_keys_and_deletes() -> None:
     rules = {fk.parent.name: (fk.column.table.name, fk.ondelete) for fk in TABLE.foreign_keys}
     assert rules == {
         "list_id": ("task_lists", "CASCADE"),
-        "actor_id": ("users", "CASCADE"),
+        "actor_id": ("users", "SET NULL"),
         "task_id": ("tasks", "SET NULL"),
-        "target_user_id": ("users", "CASCADE"),
+        "target_user_id": ("users", "SET NULL"),
     }
 
 
@@ -88,6 +88,9 @@ def test_valid_rows(setup, model_session: Session) -> None:
         ),
         Activity(list_id=task_list.id, actor_id=luis.id, action="member_joined", target_user_id=luis.id),
         Activity(list_id=task_list.id, actor_id=ana.id, action="list_updated"),
+        Activity(list_id=task_list.id, actor_id=ana.id, action="list_deleted"),
+        Activity(list_id=task_list.id, actor_id=ana.id, action="list_restored"),
+        Activity(list_id=task_list.id, actor_id=ana.id, action="task_restored", task_id=task.id, task_title="Informe"),
     ]
     model_session.add_all(rows)
     model_session.flush()
@@ -101,7 +104,8 @@ def test_valid_rows(setup, model_session: Session) -> None:
         ({"action": "otra"}, "ck_activities_action"),
         ({"action": "task_created"}, "ck_activities_task"),
         ({"action": "list_updated", "task_title": "x"}, "ck_activities_task"),
-        ({"action": "member_left"}, "ck_activities_target"),
+        ({"action": "list_updated", "target_user_id": 0}, "ck_activities_target"),
+        ({"action": "task_restored"}, "ck_activities_task"),
         ({"action": "task_status_changed", "task_title": "x"}, "ck_activities_detail"),
         ({"action": "task_status_changed", "task_title": "x", "detail": "hecha"}, "ck_activities_detail"),
         ({"action": "task_updated", "task_title": "x", "detail": "done"}, "ck_activities_detail"),
@@ -109,6 +113,8 @@ def test_valid_rows(setup, model_session: Session) -> None:
 )
 def test_checks(setup, model_session: Session, fields: dict, constraint: str) -> None:
     ana, _, task_list, _ = setup
+    if fields.get("target_user_id") == 0:
+        fields = fields | {"target_user_id": ana.id}
     model_session.add(Activity(list_id=task_list.id, actor_id=ana.id, **fields))
     with pytest.raises(IntegrityError, match=constraint):
         model_session.flush()
@@ -135,3 +141,23 @@ def test_deleting_the_list_deletes_its_history(setup, model_session: Session) ->
 
     model_session.execute(delete(TaskList).where(TaskList.id == task_list.id))
     assert model_session.scalars(select(Activity)).all() == []
+
+
+@pytest.mark.integration
+def test_deleting_an_account_keeps_its_entries_without_author(setup, model_session: Session) -> None:
+    """v0.8 (RF-07): actor_id y target_user_id pasan a NULL."""
+    ana, luis, task_list, _ = setup
+    model_session.add_all(
+        [
+            Activity(list_id=task_list.id, actor_id=luis.id, action="member_joined", target_user_id=luis.id),
+            Activity(list_id=task_list.id, actor_id=ana.id, action="member_removed", target_user_id=luis.id),
+        ]
+    )
+    model_session.flush()
+
+    model_session.execute(delete(User).where(User.id == luis.id))
+    model_session.expire_all()
+    rows = model_session.execute(
+        select(Activity.action, Activity.actor_id, Activity.target_user_id).order_by(Activity.id)
+    ).all()
+    assert rows == [("member_joined", None, None), ("member_removed", ana.id, None)]

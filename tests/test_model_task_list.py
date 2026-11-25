@@ -35,6 +35,8 @@ def test_columns_match_the_reference_sql() -> None:
         "owner_id": (False,),
         "is_default": (False, Boolean),
         "created_at": (False, DateTime),
+        "due_date_required": (False, Boolean),  # v0.8 (RF-28)
+        "deleted_at": (True, DateTime),  # v0.8 (RF-18)
     }
     assert list(TABLE.columns.keys()) == list(expected)
     for name, (nullable, *kind) in expected.items():
@@ -62,7 +64,11 @@ def test_constraint_and_index_names_match_the_reference_sql() -> None:
         "ck_task_lists_default",
     } <= names
     indexes = {i.name: i.unique for i in TABLE.indexes}
-    assert indexes == {"ix_task_lists_owner": False, "uq_task_lists_default": True}
+    assert indexes == {
+        "ix_task_lists_owner": False,
+        "uq_task_lists_default": True,
+        "ix_task_lists_deleted": False,
+    }
 
 
 # ---------- Comportamiento en PostgreSQL (taskin_test, esquema temporal)

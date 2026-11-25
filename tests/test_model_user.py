@@ -4,7 +4,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import Boolean, DateTime, String
+from sqlalchemy import Boolean, DateTime, SmallInteger, String
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -39,6 +39,7 @@ def test_columns_match_the_reference_sql() -> None:
         "email_verified_at": (True, DateTime),
         "verify_token_hash": (True, String, 255),
         "verify_expires_at": (True, DateTime),
+        "due_soon_days": (False, SmallInteger),  # v0.8 (RF-27)
     }
     assert list(TABLE.columns.keys()) == list(expected)
     for name, (nullable, *kind) in expected.items():
@@ -68,6 +69,7 @@ def test_constraint_and_index_names_match_the_reference_sql() -> None:
         "ck_users_reset",
         "users_reset_token_hash_key",
         "ck_users_verify",
+        "ck_users_due_soon",
         "users_verify_token_hash_key",
     } <= names
     indexes = {i.name: i.unique for i in TABLE.indexes}
@@ -167,6 +169,23 @@ def test_verify_token_and_expiry_go_together(
 ) -> None:
     model_session.add(make_user(**verify))
     with pytest.raises(IntegrityError, match="ck_users_verify"):
+        model_session.flush()
+
+
+@pytest.mark.integration
+def test_due_soon_days_defaults_to_two(model_session: Session) -> None:
+    user = make_user()
+    model_session.add(user)
+    model_session.flush()
+    model_session.refresh(user)
+    assert user.due_soon_days == 2
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("days", [0, 15])
+def test_due_soon_days_stays_between_1_and_14(model_session: Session, days: int) -> None:
+    model_session.add(make_user(due_soon_days=days))
+    with pytest.raises(IntegrityError, match="ck_users_due_soon"):
         model_session.flush()
 
 
