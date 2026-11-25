@@ -26,6 +26,7 @@ from app.core.errors import ApiError
 from app.models import Invitation, Task, TaskAssignee, TaskList, User
 from app.schemas.tasks import MyTaskOut, MyTasksScope, TaskCreateIn, TaskOut, TaskPatch, TaskStatus
 from app.services.access import get_list_for_member, member_clause
+from app.services.activity import record
 from app.services.emails import send_task_assigned
 from app.services.notifications import notify_assigned, responsible_clause
 
@@ -144,6 +145,7 @@ def create_task(db: Session, user: User, list_id: int, data: TaskCreateIn) -> Ta
     db.flush()
     _set_assignees(db, task, assignee_ids)
     recipients = notify_assigned(db, task.id, set(assignee_ids), author=user)
+    record(db, task_list.id, user, "task_created", task=task)
     db.commit()
     db.refresh(task)
     send_task_assigned(recipients, task, task_list, author=user)
@@ -168,12 +170,15 @@ def update_task(db: Session, user: User, task_id: int, data: TaskPatch) -> TaskO
         )
 
     recipients: list[User] = []
+    edited = False  # para el historial (RF-31): ¿cambió algo además del estado?
     if "assignee_ids" in changes:
         before = set(_assignees_by_task(db, [task.id])[task.id])
         after = _check_assignees(db, task_list, changes.pop("assignee_ids"))
         _set_assignees(db, task, after)
         recipients = notify_assigned(db, task.id, set(after) - before, author=user)
+        edited = set(after) != before
 
+    old_status = task.status
     new_status = changes.pop("status", task.status)
     if new_status == "done" and task.status != "done":
         task.completed_at = datetime.now(timezone.utc)
@@ -182,7 +187,14 @@ def update_task(db: Session, user: User, task_id: int, data: TaskPatch) -> TaskO
     task.status = new_status
 
     for field, value in changes.items():
+        edited = edited or getattr(task, field) != value
         setattr(task, field, value)
+
+    if edited:
+        record(db, task_list.id, user, "task_updated", task=task)
+    if new_status != old_status:
+        # RN-16, RF-32: cada cambio de estado queda con su autor y su hora.
+        record(db, task_list.id, user, "task_status_changed", task=task, detail=new_status)
 
     # Cambiar solo los responsables también cuenta como edición.
     task.updated_at = datetime.now(timezone.utc)
@@ -193,7 +205,10 @@ def update_task(db: Session, user: User, task_id: int, data: TaskPatch) -> TaskO
 
 
 def delete_task(db: Session, user: User, task_id: int) -> None:
-    task, _ = _get_task_for_member(db, task_id, user)
+    task, task_list = _get_task_for_member(db, task_id, user)
+    # La entrada guarda el título; al borrar la tarea, su task_id pasa a NULL.
+    record(db, task_list.id, user, "task_deleted", task=task)
+    db.flush()
     db.execute(delete(Task).where(Task.id == task.id))
     db.commit()
 

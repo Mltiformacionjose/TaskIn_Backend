@@ -32,6 +32,7 @@ from app.core.errors import ApiError
 from app.models import Invitation, Task, TaskAssignee, TaskList, User
 from app.schemas.invitations import InvitationCreateIn, InvitationOut
 from app.services.access import get_list_for_member, require_owner
+from app.services.activity import record
 from app.services.notifications import notify
 
 
@@ -161,6 +162,8 @@ def _respond(db: Session, user: User, invitation_id: int, status: str) -> Invita
         raise _not_pending()
     invitation.status = status
     invitation.responded_at = _now()
+    if status == "accepted":
+        record(db, invitation.list_id, user, "member_joined", target_user_id=user.id)
     db.commit()
     return _out(db, invitation.id)
 
@@ -201,6 +204,7 @@ def remove_member(db: Session, user: User, list_id: int, member_id: int) -> None
     if invitation is None:
         raise _not_a_participant()
     _end_membership(db, invitation)
+    record(db, task_list.id, user, "member_removed", target_user_id=member_id)
     db.commit()
 
 
@@ -239,6 +243,7 @@ def leave(db: Session, user: User, list_id: int) -> None:
         )
         raise ApiError(409, "owner_cannot_leave", message)
     _end_membership(db, _accepted_invitation(db, task_list.id, user.id))
+    record(db, task_list.id, user, "member_left", target_user_id=user.id)
     db.commit()
 
 
@@ -263,5 +268,6 @@ def transfer(db: Session, user: User, list_id: int, new_owner_id: int) -> TaskLi
             list_id=task_list.id, invited_user_id=user.id, status="accepted", responded_at=_now()
         )
     )
+    record(db, task_list.id, user, "owner_changed", target_user_id=new_owner_id)
     db.commit()
     return task_list

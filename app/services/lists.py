@@ -19,6 +19,7 @@ from app.core.errors import ApiError
 from app.models import Invitation, Task, TaskList, User
 from app.schemas.lists import ListCreateIn, ListOut, ListPatch, ListSummaryOut, MemberOut
 from app.services.access import get_list_for_member, member_clause, require_owner
+from app.services.activity import record
 
 
 def create_list(db: Session, user: User, data: ListCreateIn) -> TaskList:
@@ -105,10 +106,14 @@ def update_list(db: Session, user: User, list_id: int, data: ListPatch) -> TaskL
                 "Una lista compartida no puede volver a ser personal.",
                 ["list_type"],
             )
-        task_list.list_type = new_type
 
+    edited = new_type != task_list.list_type
+    task_list.list_type = new_type
     for field, value in changes.items():
+        edited = edited or getattr(task_list, field) != value
         setattr(task_list, field, value)
+    if edited:
+        record(db, task_list.id, user, "list_updated")
     db.commit()
     return task_list
 
