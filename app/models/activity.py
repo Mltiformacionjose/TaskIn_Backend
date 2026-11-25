@@ -7,6 +7,11 @@ leyéndose cuando la tarea se borra (task_id pasa a NULL). Los cambios de
 estado guardan el estado nuevo en `detail`, así cada cambio de estado queda
 registrado con su autor y su hora (RN-16, RF-32). Las acciones de
 participantes nombran a la persona afectada (target_user_id).
+
+Propuesta v0.8 (migración 0004): nuevas acciones de la papelera
+(task_restored, list_deleted, list_restored) y, al eliminar una cuenta
+(RF-07), actor_id y target_user_id pasan a NULL en lugar de borrar la
+entrada: el historial dice «usuario eliminado».
 """
 
 from datetime import datetime
@@ -25,9 +30,16 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 
-TASK_ACTIONS = ("task_created", "task_updated", "task_status_changed", "task_deleted")
+TASK_ACTIONS = (
+    "task_created",
+    "task_updated",
+    "task_status_changed",
+    "task_deleted",
+    "task_restored",
+)
 MEMBER_ACTIONS = ("member_joined", "member_left", "member_removed", "owner_changed")
-ACTIONS = TASK_ACTIONS + MEMBER_ACTIONS + ("list_updated",)
+LIST_ACTIONS = ("list_updated", "list_deleted", "list_restored")
+ACTIONS = TASK_ACTIONS + MEMBER_ACTIONS + LIST_ACTIONS
 
 
 def _sql_list(values: tuple[str, ...]) -> str:
@@ -41,8 +53,9 @@ class Activity(Base):
     list_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("task_lists.id", ondelete="CASCADE"), nullable=False
     )
-    actor_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    # v0.8 (RF-07): NULL si la cuenta se ha eliminado; la entrada se conserva.
+    actor_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL")
     )
     action: Mapped[str] = mapped_column(String(30), nullable=False)
     task_id: Mapped[int | None] = mapped_column(
@@ -50,7 +63,7 @@ class Activity(Base):
     )
     task_title: Mapped[str | None] = mapped_column(String(150))
     target_user_id: Mapped[int | None] = mapped_column(
-        Integer, ForeignKey("users.id", ondelete="CASCADE")
+        Integer, ForeignKey("users.id", ondelete="SET NULL")
     )
     detail: Mapped[str | None] = mapped_column(String(30))
     created_at: Mapped[datetime] = mapped_column(
@@ -63,8 +76,10 @@ class Activity(Base):
             f"(action IN ({_sql_list(TASK_ACTIONS)})) = (task_title IS NOT NULL)",
             name="ck_activities_task",
         ),
+        # Solo las acciones de participantes nombran a otra persona (que puede
+        # haber eliminado su cuenta: entonces es NULL).
         CheckConstraint(
-            f"(action IN ({_sql_list(MEMBER_ACTIONS)})) = (target_user_id IS NOT NULL)",
+            f"action IN ({_sql_list(MEMBER_ACTIONS)}) OR target_user_id IS NULL",
             name="ck_activities_target",
         ),
         CheckConstraint(

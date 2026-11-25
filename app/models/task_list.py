@@ -5,6 +5,12 @@ Cada lista tiene un único propietario. is_default marca la lista personal
 no pone en otra lista. Solo puede haber una por persona y siempre es
 personal. Que no se elimine ni se convierta en compartida lo aplica el
 backend (regla 2 del SQL de referencia).
+
+Propuesta v0.8 (migración 0004):
+- due_date_required (RF-28): las tareas nuevas, y las que se editen, tienen
+  que llevar fecha límite.
+- deleted_at (RF-18): la lista está en la papelera desde esa fecha. Solo el
+  propietario la ve allí y la recupera; a los 30 días se borra de verdad.
 """
 
 from datetime import datetime
@@ -45,6 +51,11 @@ class TaskList(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    # Propuesta v0.8 (migración 0004): al final, como las añade la migración.
+    due_date_required: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     owner: Mapped[User] = relationship()
 
@@ -64,6 +75,8 @@ class TaskList(Base):
             unique=True,
             postgresql_where=text("is_default"),
         ),
+        # La papelera: solo las listas borradas (borrado definitivo a los 30 días).
+        Index("ix_task_lists_deleted", "deleted_at", postgresql_where=text("deleted_at IS NOT NULL")),
     )
 
     def __repr__(self) -> str:

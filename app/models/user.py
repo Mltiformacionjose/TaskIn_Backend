@@ -1,5 +1,5 @@
 """Tabla users: cuenta de una persona registrada (modelo de datos v0.6, con
-la propuesta v0.7 de la migración 0003).
+las propuestas v0.7 y v0.8 de las migraciones 0003 y 0004).
 
 La recuperación de contraseña vive aquí: un único enlace activo por persona.
 Pedir otro sustituye al anterior y usarlo deja reset_* a NULL. Igual con la
@@ -7,6 +7,9 @@ verificación del correo (RF-06, v0.7): verify_* es el enlace activo y
 email_verified_at la fecha en que se verificó el correo actual (NULL si no). El nombre de
 usuario y el correo son únicos sin distinguir mayúsculas (índices sobre
 lower()).
+
+Propuesta v0.8 (RF-27): due_soon_days, la antelación con la que una tarea
+cuenta como «próxima a vencer» (de 1 a 14 días; 2 por defecto, RN-13).
 """
 
 from datetime import datetime
@@ -18,6 +21,7 @@ from sqlalchemy import (
     Identity,
     Index,
     Integer,
+    SmallInteger,
     String,
     func,
     text,
@@ -46,6 +50,10 @@ class User(Base):
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     verify_token_hash: Mapped[str | None] = mapped_column(String(255), unique=True)
     verify_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Propuesta v0.8 (migración 0004, RF-27): días de antelación de «próxima a vencer».
+    due_soon_days: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, server_default=text("2")
+    )
 
     __table_args__ = (
         CheckConstraint(
@@ -56,6 +64,7 @@ class User(Base):
             "(verify_token_hash IS NULL) = (verify_expires_at IS NULL)",
             name="ck_users_verify",
         ),
+        CheckConstraint("due_soon_days BETWEEN 1 AND 14", name="ck_users_due_soon"),
     )
 
     @property
