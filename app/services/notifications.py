@@ -85,21 +85,28 @@ def responsible_clause(user_id: int):
     return or_(assigned, personal)
 
 
-def create_overdue(db: Session, user: User, on: date | None = None) -> None:
-    """Crea (sin commit) los avisos de vencimiento que falten (ADR-0010)."""
+def create_overdue(db: Session, user: User, on: date | None = None) -> list[int]:
+    """Crea (sin commit) los avisos de vencimiento que falten (ADR-0010).
+
+    Devuelve los identificadores de las tareas que acaban de recibir aviso:
+    el correo de vencimiento (RF-35) se envía solo por ellas.
+    """
     if not user.notifications_enabled:
-        return
+        return []
     overdue = select(literal(user.id), literal("task_overdue"), Task.id).where(
         Task.due_date < (on or today()),
         Task.status != "done",
         responsible_clause(user.id),
     )
-    db.execute(
-        insert(Notification)
-        .from_select(["user_id", "notification_type", "task_id"], overdue)
-        .on_conflict_do_nothing(
-            index_elements=["user_id", "task_id"],
-            index_where=text("notification_type = 'task_overdue'"),
+    return list(
+        db.scalars(
+            insert(Notification)
+            .from_select(["user_id", "notification_type", "task_id"], overdue)
+            .on_conflict_do_nothing(
+                index_elements=["user_id", "task_id"],
+                index_where=text("notification_type = 'task_overdue'"),
+            )
+            .returning(Notification.task_id)
         )
     )
 

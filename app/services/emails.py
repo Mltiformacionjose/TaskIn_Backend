@@ -1,7 +1,8 @@
 """Textos de los correos de TaskIn (RF-34, NEX-DOC-001 §7).
 
-En el MVP hay dos: asignación de tarea (respeta el interruptor de avisos,
-CA-24) y recuperación de contraseña (se envía siempre). Texto plano, en
+Asignación de tarea y vencimiento (RF-35) respetan el interruptor de avisos
+(CA-24); recuperación de contraseña y verificación del correo (RF-06) se
+envían siempre. Texto plano, en
 español, con el enlace a la pantalla correspondiente del frontend.
 """
 
@@ -45,3 +46,29 @@ def send_task_assigned(recipients: list[User], task: Task, task_list: TaskList, 
                 ),
             )
         )
+
+
+def send_overdue(user: User, tasks: list[tuple[Task, TaskList]]) -> None:
+    """Un correo con las tareas que acaban de vencer (RF-35)."""
+    if not tasks:
+        return
+    lines = "\n".join(
+        f"- «{task.title}» ({task_list.name}), venció el {task.due_date.isoformat()}: "
+        f"{settings.frontend_origin}/lists/{task_list.id}/tasks/{task.id}"
+        for task, task_list in tasks
+    )
+    count = len(tasks)
+    subject = "Tienes una tarea vencida" if count == 1 else f"Tienes {count} tareas vencidas"
+    intro = "Esta tarea ha vencido" if count == 1 else "Estas tareas han vencido"
+    send_email(
+        Email(
+            to=user.email,
+            subject=subject,
+            text=(
+                f"Hola, {user.username}:\n\n"
+                f"{intro} sin completarse:\n\n"
+                f"{lines}\n\n"
+                "Puedes desactivar estos avisos en Ajustes.\n"
+            ),
+        )
+    )
