@@ -26,7 +26,12 @@ def test_change_username_without_password(api) -> None:
     response = ana.patch("/api/v1/me", json={"username": "  anita "})
 
     assert response.status_code == 200
-    assert response.json() == {"id": ana.user_id, "username": "anita", "email": "ana@example.com"}
+    assert response.json() == {
+        "id": ana.user_id,
+        "username": "anita",
+        "email": "ana@example.com",
+        "email_verified": False,
+    }
     assert ana.get("/api/v1/me").json()["username"] == "anita"
 
 
@@ -116,6 +121,7 @@ def test_change_password_keeps_this_session_and_closes_the_others(api) -> None:
 
 def test_change_password_cancels_a_pending_reset_link(api, outbox) -> None:
     ana = api.person("ana")
+    outbox.clear()
     api.anonymous().post("/api/v1/auth/password-reset/request", json={"email": "ana@example.com"})
     (mail,) = outbox.to("ana@example.com")
     token = mail.text.split("token=")[1].split()[0]

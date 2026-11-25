@@ -58,7 +58,7 @@ def test_register_creates_the_account_and_its_default_list(
 
     assert response.status_code == 201
     body = response.json()
-    assert body == {"id": body["id"], "username": "Ana", "email": "ana@example.com"}
+    assert body == {"id": body["id"], "username": "Ana", "email": "ana@example.com", "email_verified": False}
     user = model_session.get(User, body["id"])
     assert user.password_hash.startswith("$argon2id$")
     assert user.notifications_enabled is True
@@ -127,7 +127,12 @@ def test_login_sets_the_session_cookie_and_returns_the_profile(client: TestClien
     response = login(client, email="ANA@example.com")
 
     assert response.status_code == 200
-    assert response.json() == {"id": user_id, "username": "Ana", "email": "ana@example.com"}
+    assert response.json() == {
+        "id": user_id,
+        "username": "Ana",
+        "email": "ana@example.com",
+        "email_verified": False,
+    }
     assert SESSION_COOKIE_NAME in response.cookies
     assert client.get("/api/v1/me").json()["id"] == user_id
 
