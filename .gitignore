@@ -24,6 +24,6 @@ htmlcov/
 .DS_Store
 
 # Documentación: no se versiona en este repositorio (petición de la profesora).
-# Toda vive en la carpeta independiente Nexora-Documentation (ADR-0002 v0.2).
+# Toda vive en la carpeta independiente TaskIn-Documentation (ADR-0002 v0.2).
 docs/
 documentation/

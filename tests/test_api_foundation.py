@@ -182,6 +182,36 @@ def test_changes_from_the_frontend_are_accepted(client: TestClient) -> None:
     assert response.json() == {"title": "x", "quantity": 1}
 
 
+DOCS = "http://localhost:8000"
+
+
+def test_docs_origin_is_rejected_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "docs_origin", "")
+    response = build_client().post(
+        "/api/v1/items", json={"title": "x", "quantity": 1}, headers={"Origin": DOCS}
+    )
+
+    assert_error(response, 403, "forbidden_origin", [])
+
+
+def test_docs_origin_is_accepted_when_configured(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "docs_origin", f"{DOCS}/")
+    client = build_client()
+    from_docs = client.post(
+        "/api/v1/items", json={"title": "x", "quantity": 1}, headers={"Origin": DOCS}
+    )
+    from_frontend = client.post(
+        "/api/v1/items", json={"title": "x", "quantity": 1}, headers={"Origin": ORIGIN}
+    )
+    from_other = client.post(
+        "/api/v1/items", json={"title": "x", "quantity": 1}, headers={"Origin": OTHER_ORIGIN}
+    )
+
+    assert from_docs.status_code == 201
+    assert from_frontend.status_code == 201
+    assert_error(from_other, 403, "forbidden_origin", [])
+
+
 def test_referer_from_the_frontend_is_accepted_when_origin_is_missing(
     client: TestClient,
 ) -> None:
@@ -231,3 +261,28 @@ def test_real_app_applies_csrf() -> None:
 def test_real_app_is_the_one_built_by_create_app() -> None:
     assert isinstance(app, FastAPI)
     assert app.title == "TaskIn API"
+
+
+# --- Cabeceras de seguridad (mejora 5) ---
+
+
+def test_api_responses_carry_security_headers() -> None:
+    response = build_client().get(f"{API_PREFIX}/ping")
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["referrer-policy"] == "no-referrer"
+    assert response.headers["content-security-policy"] == "default-src 'none'; frame-ancestors 'none'"
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_csrf_rejections_also_carry_security_headers() -> None:
+    response = build_client().post(f"{API_PREFIX}/items", json={"title": "x", "quantity": 1}, headers={"Origin": OTHER_ORIGIN})
+    assert response.status_code == 403
+    assert response.headers["x-frame-options"] == "DENY"
+
+
+def test_docs_keep_working_without_api_csp() -> None:
+    response = TestClient(app).get("/docs")
+    assert response.status_code == 200
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert "content-security-policy" not in response.headers

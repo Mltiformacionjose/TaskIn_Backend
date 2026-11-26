@@ -1,0 +1,46 @@
+# Integración continua del backend (mejora 2, 2026-11-26).
+# Ejecuta todas las pruebas, también las de integración, contra un
+# PostgreSQL 18 temporal. Las bases se llaman como en local (taskin_dev y
+# taskin_test) porque las protecciones de las pruebas exigen esos nombres.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: taskin
+          POSTGRES_PASSWORD: taskin
+          POSTGRES_DB: taskin_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U taskin"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://taskin:taskin@localhost:5432/taskin_dev
+      TEST_DATABASE_URL: postgresql+psycopg://taskin:taskin@localhost:5432/taskin_test
+      FRONTEND_ORIGIN: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Crear la base de desarrollo (las pruebas comprueban que es distinta)
+        run: PGPASSWORD=taskin psql -h localhost -U taskin -d taskin_test -c "CREATE DATABASE taskin_dev"
+      - run: python -m alembic upgrade head
+      - run: python -m pytest -q

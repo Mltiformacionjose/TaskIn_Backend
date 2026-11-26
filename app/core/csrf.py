@@ -36,9 +36,12 @@ def _has_body(headers: Headers) -> bool:
 
 
 class CSRFMiddleware:
-    def __init__(self, app: ASGIApp, allowed_origin: str) -> None:
+    def __init__(self, app: ASGIApp, allowed_origin: str, extra_origins: tuple[str, ...] = ()) -> None:
+        """``extra_origins``: orígenes añadidos solo en desarrollo (DOCS_ORIGIN)."""
         self.app = app
-        self.allowed_origin = allowed_origin.rstrip("/").lower()
+        self.allowed_origins = frozenset(
+            origin.rstrip("/").lower() for origin in (allowed_origin, *extra_origins) if origin
+        )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or scope["method"] not in UNSAFE_METHODS:
@@ -48,7 +51,7 @@ class CSRFMiddleware:
         headers = Headers(scope=scope)
         origin = headers.get("origin")
         source = origin if origin is not None else headers.get("referer", "")
-        if _origin_of(source) != self.allowed_origin:
+        if _origin_of(source) not in self.allowed_origins:
             response = error_response(
                 403,
                 "forbidden_origin",

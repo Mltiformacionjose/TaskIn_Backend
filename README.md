@@ -2,13 +2,13 @@
 
 TaskIn es una aplicación web de gestión de tareas y listas personales y compartidas. Este repositorio contiene el **backend**: la API, la lógica de negocio y el acceso a datos. El frontend vive en otro repositorio y se comunica con este por HTTP; **nunca accede directamente a PostgreSQL**.
 
-> **Estado real (2026-11-23):** hay infraestructura, modelos ORM, migraciones, las **cuentas** (registro, acceso, cierre de sesión, perfil, ajustes y recuperación de contraseña), las **listas** (crear, listar con su resumen, ver, borrar y miembros) las **tareas** (crear, listar con filtro por estado y orden por fecha, ver, editar, cambiar estado, responsables y borrar), las **invitaciones** (invitar por correo o usuario, aceptar, rechazar, cancelar y expulsar), los **avisos** (asignación, vencimiento e invitación) y el **dashboard** personal. El inicio de sesión y la recuperación tienen límite de intentos (429). Existen la aplicación FastAPI con el router `/api/v1`, CORS, CSRF y el formato de error único, la configuración, la conexión a PostgreSQL, las migraciones `0001` y `0002` de Alembic, los modelos ORM de las 7 tablas del modelo de datos v0.6 (**definitivo**, en `Nexora-Documentation/11-backend/database/`) y sus pruebas. Las sesiones siguen ADR-0008 (Aceptada): cookie opaca y tabla `user_sessions`. Endpoints: los 27 del contrato más `GET /lists/{list_id}/invitations` (P-31) y `GET /me/tasks` (P-34) los cinco de los deseables de P-35 (editar, abandonar y transferir listas, perfil y contraseña) y los cuatro de P-37 y P-39 (verificar el correo, reenviar el enlace, estadísticas e historial): 38, más los cuatro de los requisitos posteriores (papelera, recuperar lista y tarea, eliminar la cuenta): 42, todos implementados. Las migraciones `0003` y `0004` son las propuestas de modelo v0.7 y v0.8 (pendientes de la profesora). Tareas diarias (cron o Programador de tareas): `python -m app.jobs.due_emails` (correos de vencimiento, RF-35) y `python -m app.jobs.purge_trash` (vacía la papelera a los 30 días).
+> **Estado real (2026-11-26):** hay infraestructura, modelos ORM, migraciones, las **cuentas** (registro, acceso, cierre de sesión, perfil, ajustes y recuperación de contraseña), las **listas** (crear, listar con su resumen, ver, borrar y miembros) las **tareas** (crear, listar con filtro por estado y orden por fecha, ver, editar, cambiar estado, responsables y borrar), las **invitaciones** (invitar por correo o usuario, aceptar, rechazar, cancelar y expulsar), los **avisos** (asignación, vencimiento e invitación) y el **dashboard** personal. El inicio de sesión y la recuperación tienen límite de intentos (429). Existen la aplicación FastAPI con el router `/api/v1`, CORS, CSRF y el formato de error único, la configuración, la conexión a PostgreSQL, las migraciones `0001` y `0002` de Alembic, los modelos ORM de las 7 tablas del modelo de datos v0.6 (**definitivo**, en `TaskIn-Documentation/11-backend/database/`) y sus pruebas. Las sesiones siguen ADR-0008 (Aceptada): cookie opaca y tabla `user_sessions`. Endpoints: los 27 del contrato más `GET /lists/{list_id}/invitations` (P-31) y `GET /me/tasks` (P-34) los cinco de los deseables de P-35 (editar, abandonar y transferir listas, perfil y contraseña) y los cuatro de P-37 y P-39 (verificar el correo, reenviar el enlace, estadísticas e historial): 38, más los cuatro de los requisitos posteriores (papelera, recuperar lista y tarea, eliminar la cuenta): 42, todos implementados. Las migraciones `0003` y `0004` son las propuestas de modelo v0.7 y v0.8 (pendientes de la profesora). Tareas diarias (cron o Programador de tareas): `python -m app.jobs.due_emails` (correos de vencimiento, RF-35) y `python -m app.jobs.purge_trash` (vacía la papelera a los 30 días).
 >
 > El nombre del proyecto es TaskIn (ADR-0012). Las bases locales son `taskin_dev` y `taskin_test` y el rol es `taskin`.
 
 ## Responsabilidad
 
-Exponer la API, validar entradas, aplicar reglas de negocio, autorizar y comunicarse con PostgreSQL. Ver ARCHITECTURE_BACKEND (`Nexora-Documentation/11-backend/ARCHITECTURE_BACKEND.md`).
+Exponer la API, validar entradas, aplicar reglas de negocio, autorizar y comunicarse con PostgreSQL. Ver ARCHITECTURE_BACKEND (`TaskIn-Documentation/11-backend/ARCHITECTURE_BACKEND.md`).
 
 ## Tecnologías
 
@@ -56,7 +56,7 @@ python -m app.db.check --test   # base de pruebas
 python -m uvicorn app.main:app --reload
 ```
 
-La API queda en `http://localhost:8000/api/v1` (la que espera el frontend) y la documentación interactiva en `/docs` y `/openapi.json`, que es la fuente técnica del contrato (ADR-0009; guía en `Nexora-Documentation/11-backend/API_CONTRACT.md`). Las peticiones que cambian datos deben llevar la cabecera `Origin` igual a `FRONTEND_ORIGIN` (protección CSRF): desde `/docs` darán 403. Correo (RF-34): con `EMAIL_BACKEND=console` (por defecto) los correos de recuperación y de asignación aparecen en la consola del servidor; con `EMAIL_BACKEND=smtp` y los `SMTP_*` de `.env.example` se envían de verdad. Para verlos en local sin proveedor, [Mailpit](https://mailpit.axllent.org) (`SMTP_PORT=1025`, bandeja en `http://localhost:8025`).
+La API queda en `http://localhost:8000/api/v1` (la que espera el frontend) y la documentación interactiva en `/docs` y `/openapi.json`, que es la fuente técnica del contrato (ADR-0009; guía en `TaskIn-Documentation/11-backend/API_CONTRACT.md`). Las peticiones que cambian datos deben llevar la cabecera `Origin` igual a `FRONTEND_ORIGIN` (protección CSRF): desde `/docs` darán 403. Correo (RF-34): con `EMAIL_BACKEND=console` (por defecto) los correos de recuperación y de asignación aparecen en la consola del servidor; con `EMAIL_BACKEND=smtp` y los `SMTP_*` de `.env.example` se envían de verdad. Para verlos en local sin proveedor, [Mailpit](https://mailpit.axllent.org) (`SMTP_PORT=1025`, bandeja en `http://localhost:8025`).
 
 ## Pruebas
 
@@ -65,15 +65,19 @@ python -m pytest                       # todas (integración requiere PostgreSQL
 python -m pytest -m "not integration"  # sin base de datos
 ```
 
-Detalle en TESTING_BACKEND (`Nexora-Documentation/11-backend/TESTING_BACKEND.md`). Este README no afirma que las pruebas pasen.
+Detalle en TESTING_BACKEND (`TaskIn-Documentation/11-backend/TESTING_BACKEND.md`). Este README no afirma que las pruebas pasen.
+
+GitHub Actions (`.github/workflows/ci.yml`) ejecuta todas las pruebas en cada cambio contra un PostgreSQL 18 temporal (bases `taskin_dev` y `taskin_test`, como en local).
+
+Todas las respuestas llevan cabeceras de seguridad (`app/core/security_headers.py`): `nosniff`, `X-Frame-Options: DENY` y `Referrer-Policy`; las de `/api/v1`, además, una CSP que lo prohíbe todo y `Cache-Control: no-store`.
 
 ## Migraciones
 
-Alembic toma la URL de `DATABASE_URL`. La migración `0001` crea las seis primeras tablas de los modelos ORM y la `0002` la tabla `user_sessions` (modelo definitivo, DATABASE_DESIGN, `Nexora-Documentation/11-backend/DATABASE_DESIGN.md`); `tests/test_migrations.py` comprueba en un esquema temporal de `taskin_test` que crea lo mismo que los modelos y que se puede deshacer.
+Alembic toma la URL de `DATABASE_URL`. La migración `0001` crea las seis primeras tablas de los modelos ORM, la `0002` la tabla `user_sessions` (modelo definitivo v0.6), la `0003` la verificación del correo y `activities` (propuesta v0.7) y la `0004` la papelera, el borrado de cuenta y los ajustes (propuesta v0.8; ver DATABASE_DESIGN, `TaskIn-Documentation/11-backend/DATABASE_DESIGN.md`); `tests/test_migrations.py` comprueba en un esquema temporal de `taskin_test` que crea lo mismo que los modelos y que se puede deshacer.
 
 ```powershell
 python -m alembic upgrade head    # aplica las migraciones a DATABASE_URL
-python -m alembic current         # revisión aplicada (0001 (head))
+python -m alembic current         # revisión aplicada (0004 (head))
 python -m alembic check           # "No new upgrade operations detected."
 python -m alembic downgrade base  # deshace todo (borra las tablas y sus datos)
 ```
@@ -83,13 +87,13 @@ Las pruebas no usan las migraciones: crean las tablas en esquemas temporales de 
 ## Estructura del proyecto
 
 ```
-app/        main.py, core/ (config, errores, seguridad), db/ (base, sesión, comprobaciones)
-            models/ (users, task_lists, tasks, task_assignees, invitations, notifications)
-            routers/ schemas/ services/ dependencies/  (vacíos, previstos)
-alembic/    configuración y migraciones (versions/0001_create_initial_tables.py)
-tests/      pruebas (unitarias, integración, Gherkin de infraestructura)
+app/        main.py, core/ (config, errores, seguridad, CSRF, límite de intentos, correo), db/ (base, sesión, comprobaciones)
+            models/ (8 tablas), schemas/, routers/ (auth, me, lists, tasks, invitations, notifications, dashboard, trash),
+            services/, dependencies/, jobs/ (due_emails, purge_trash)
+alembic/    configuración y migraciones (versions/0001 a 0004)
+tests/      pruebas (unitarias, integración, API, Gherkin de infraestructura)
 ```
 
 ## Documentación
 
-Este repositorio no contiene documentación (petición de la profesora; ADR-0002 v0.2). Toda la documentación del proyecto, incluida la técnica del backend, está en la carpeta independiente **Nexora-Documentation**: `11-backend/` (arquitectura, estructura, pruebas y demás) y el resto de carpetas (requisitos, flujos, dominio, diseño, decisiones).
+Este repositorio no contiene documentación (petición de la profesora; ADR-0002 v0.2). Toda la documentación del proyecto, incluida la técnica del backend, está en la carpeta independiente **TaskIn-Documentation**: `11-backend/` (arquitectura, estructura, pruebas y demás) y el resto de carpetas (requisitos, flujos, dominio, diseño, decisiones).

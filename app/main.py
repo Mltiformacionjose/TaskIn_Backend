@@ -5,6 +5,8 @@ Todas las rutas cuelgan de /api/v1 (ADR-0009). Capas, de fuera hacia dentro:
 1. CORS: solo FRONTEND_ORIGIN, con credenciales (AT-04).
 2. CSRF: Origin y cuerpo JSON en las peticiones que cambian datos (AT-04).
 3. Manejadores de error: todas las respuestas de error con el formato único.
+
+Todas las respuestas, también los errores, llevan cabeceras de seguridad.
 """
 
 import logging
@@ -15,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.csrf import CSRFMiddleware
 from app.core.errors import register_exception_handlers
+from app.core.security_headers import SecurityHeadersMiddleware
 from app.routers.api import api_router as default_api_router
 
 API_PREFIX = "/api/v1"
@@ -46,7 +49,13 @@ def create_app(api_router: APIRouter | None = None) -> FastAPI:
     # Starlette ejecuta primero el último middleware añadido: CORS va por
     # fuera para responder a las peticiones previas (OPTIONS) y añadir sus
     # cabeceras también a los 403 de CSRF.
-    application.add_middleware(CSRFMiddleware, allowed_origin=settings.frontend_origin)
+    # DOCS_ORIGIN (solo desarrollo) deja usar «Try it out» de /docs. No hace
+    # falta en CORS: /docs y la API comparten origen.
+    application.add_middleware(
+        CSRFMiddleware,
+        allowed_origin=settings.frontend_origin,
+        extra_origins=(settings.docs_origin,),
+    )
     application.add_middleware(
         CORSMiddleware,
         allow_origins=[settings.frontend_origin],
@@ -54,6 +63,9 @@ def create_app(api_router: APIRouter | None = None) -> FastAPI:
         allow_methods=ALLOWED_METHODS,
         allow_headers=["Content-Type"],
     )
+    # Lo más exterior: así también los 403 de CSRF y las respuestas de CORS
+    # llevan las cabeceras de seguridad.
+    application.add_middleware(SecurityHeadersMiddleware, api_prefix=API_PREFIX)
     return application
 
 

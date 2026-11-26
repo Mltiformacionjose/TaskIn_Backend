@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     database_url: str
     test_database_url: str | None = None
     frontend_origin: str = "http://localhost:3000"
+    # Solo desarrollo y demostraciones: origen de /docs (por ejemplo
+    # http://localhost:8000) al que CSRF deja también cambiar datos, para usar
+    # «Try it out». Vacío (por defecto) = desactivado. Nunca en producción.
+    docs_origin: str = ""
     # Cookie de sesión solo por HTTPS. false en local (http://localhost); true en producción.
     cookie_secure: bool = False
     database_denylist: str = ""
