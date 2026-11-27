@@ -27,3 +27,5 @@ htmlcov/
 # Toda vive en la carpeta independiente TaskIn-Documentation (ADR-0002 v0.2).
 docs/
 documentation/
+.neon
+node_modules/

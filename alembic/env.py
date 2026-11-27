@@ -13,8 +13,12 @@ import app.models  # noqa: F401  (registra las tablas en Base.metadata)
 # access to the values within the .ini file in use.
 config = context.config
 
-# La URL se toma de la configuración de la aplicación (DATABASE_URL).
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# La URL se toma de la configuración de la aplicación: DATABASE_URL_UNPOOLED
+# (conexión directa de Neon) si existe; si no, DATABASE_URL. Alembic usa
+# interpolación de ConfigParser, así que «%» se escribe «%%».
+config.set_main_option(
+    "sqlalchemy.url", settings.migration_database_url.replace("%", "%%")
+)
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

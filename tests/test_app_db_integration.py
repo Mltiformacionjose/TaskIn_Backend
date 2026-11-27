@@ -66,5 +66,6 @@ def test_fastapi_can_connect_and_close_a_session(
 def test_runtime_settings_use_separate_databases() -> None:
     assert settings.test_database_url is not None
     assert settings.test_database_url != settings.database_url
-    assert database_name(settings.database_url) == "taskin_dev"
+    # Desarrollo puede ser taskin_dev en local o la base de Neon (neondb).
+    assert database_name(settings.database_url) != "taskin_test"
     assert database_name(settings.test_database_url) == "taskin_test"

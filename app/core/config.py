@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     )
 
     database_url: str
+    # Conexión directa (sin pooler) para las migraciones. Neon la publica como
+    # DATABASE_URL_UNPOOLED; si falta, las migraciones usan DATABASE_URL.
+    database_url_unpooled: str | None = None
     test_database_url: str | None = None
     frontend_origin: str = "http://localhost:3000"
     # Solo desarrollo y demostraciones: origen de /docs (por ejemplo
@@ -58,7 +61,22 @@ class Settings(BaseSettings):
         """Bases reservadas fijas más las de DATABASE_DENYLIST."""
         return FORBIDDEN_DATABASE_NAMES | parse_denylist(self.database_denylist)
 
-    @field_validator("database_url", "test_database_url")
+    @property
+    def migration_database_url(self) -> str:
+        """URL para Alembic: la directa si existe (Neon recomienda no migrar por el pooler)."""
+        return self.database_url_unpooled or self.database_url
+
+    @field_validator("database_url", "database_url_unpooled", "test_database_url", mode="before")
+    @classmethod
+    def _use_psycopg_driver(cls, value: str | None) -> str | None:
+        """«postgresql://» o «postgres://» (como las da Neon) → «postgresql+psycopg://»."""
+        if isinstance(value, str):
+            for prefix in ("postgresql://", "postgres://"):
+                if value.startswith(prefix):
+                    return "postgresql+psycopg://" + value[len(prefix):]
+        return value
+
+    @field_validator("database_url", "database_url_unpooled", "test_database_url")
     @classmethod
     def _validate_database_url(cls, value: str | None) -> str | None:
         """Exige PostgreSQL con Psycopg 3 y bloquea bases reservadas."""

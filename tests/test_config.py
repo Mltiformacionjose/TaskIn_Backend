@@ -21,6 +21,7 @@ ENV_EXAMPLE = Path(__file__).resolve().parents[1] / ".env.example"
 def clean_database_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     for variable in (
         "DATABASE_URL",
+        "DATABASE_URL_UNPOOLED",
         "TEST_DATABASE_URL",
         "FRONTEND_ORIGIN",
         "COOKIE_SECURE",
@@ -202,3 +203,32 @@ def test_env_example_documents_separate_databases_without_real_secrets() -> None
     assert "USER:PASSWORD" in values["TEST_DATABASE_URL"]
     assert "FRONTEND_ORIGIN" in values
     assert values["DATABASE_DENYLIST"] == ""
+
+
+NEON_POOLED = "postgresql://owner:secret@ep-x-pooler.eu-central-1.aws.neon.tech/neondb?sslmode=require"
+NEON_DIRECT = "postgres://owner:secret@ep-x.eu-central-1.aws.neon.tech/neondb?sslmode=require"
+
+
+def test_neon_urls_use_the_psycopg_driver(monkeypatch: pytest.MonkeyPatch) -> None:
+    configured = build_settings(
+        monkeypatch, DATABASE_URL=NEON_POOLED, DATABASE_URL_UNPOOLED=NEON_DIRECT
+    )
+
+    assert configured.database_url == NEON_POOLED.replace("postgresql://", "postgresql+psycopg://")
+    assert configured.migration_database_url == NEON_DIRECT.replace(
+        "postgres://", "postgresql+psycopg://"
+    )
+
+
+def test_migrations_use_database_url_without_an_unpooled_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configured = build_settings(monkeypatch, DATABASE_URL=DEV_URL)
+
+    assert configured.database_url_unpooled is None
+    assert configured.migration_database_url == DEV_URL
+
+
+def test_other_postgresql_drivers_are_still_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValidationError):
+        build_settings(monkeypatch, DATABASE_URL="postgresql+psycopg2://taskin@localhost/taskin_dev")
