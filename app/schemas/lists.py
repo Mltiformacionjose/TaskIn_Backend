@@ -10,6 +10,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
 
+from app.core.ids import BodyId
+
 ListType = Literal["personal", "shared"]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
 Description = Annotated[str, StringConstraints(max_length=500)]
@@ -57,7 +59,7 @@ class ListPatch(BaseModel):
 class TransferIn(BaseModel):
     """Nueva persona propietaria: un participante de la lista (RF-15)."""
 
-    user_id: int
+    user_id: BodyId
 
 
 class ListOut(BaseModel):

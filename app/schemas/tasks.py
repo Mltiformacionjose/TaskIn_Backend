@@ -16,6 +16,8 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, StringConstraints, field_validator
 
+from app.core.ids import BodyId
+
 TaskStatus = Literal["todo", "in_progress", "done"]
 MyTasksScope = Literal["all", "created", "assigned"]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
@@ -34,7 +36,7 @@ class TaskCreateIn(BaseModel):
     title: Title
     description: Description | None = None
     due_date: date | None = None
-    assignee_ids: list[int] = []
+    assignee_ids: list[BodyId] = []
 
     _description = field_validator("description", mode="after")(_blank_is_null)
 
@@ -44,7 +46,7 @@ class TaskPatch(BaseModel):
     description: Description | None = None
     due_date: date | None = None
     status: TaskStatus | None = None
-    assignee_ids: list[int] | None = None
+    assignee_ids: list[BodyId] | None = None
     expected_updated_at: AwareDatetime | None = None
 
     _description = field_validator("description", mode="after")(_blank_is_null)

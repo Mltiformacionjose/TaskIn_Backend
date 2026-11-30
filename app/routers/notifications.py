@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.core.ids import PathId
 from app.dependencies.auth import get_current_user
 from app.models import User
 from app.schemas.notifications import NotificationOut, NotificationPatch
@@ -20,7 +21,7 @@ def read_notifications(user: User = Depends(get_current_user), db: Session = Dep
 
 @router.patch("/{notification_id}", response_model=NotificationOut)
 def update_notification(
-    notification_id: int,
+    notification_id: PathId,
     data: NotificationPatch,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),

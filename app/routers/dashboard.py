@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.core.ids import QueryId
 from app.dependencies.auth import get_current_user
 from app.models import User
 from app.schemas.dashboard import DashboardOut
@@ -25,7 +26,7 @@ def read_dashboard(user: User = Depends(get_current_user), db: Session = Depends
 @router.get("/stats", response_model=StatsOut)
 def read_stats(
     scope: MyTasksScope = "all",
-    list_id: int | None = None,
+    list_id: QueryId | None = None,
     start: date | None = None,
     end: date | None = None,
     user: User = Depends(get_current_user),

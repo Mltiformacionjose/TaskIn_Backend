@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.core.ids import PathId, QueryId
 from app.dependencies.auth import get_current_user
 from app.models import User
 from app.schemas.activity import ActivityOut
@@ -28,14 +29,14 @@ def create_list(
 
 
 @router.get("/{list_id}", response_model=ListOut)
-def read_list(list_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def read_list(list_id: PathId, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """404 si no existe o no eres miembro."""
     return get_list_for_member(db, list_id, user)
 
 
 @router.patch("/{list_id}", response_model=ListOut)
 def update_list(
-    list_id: int,
+    list_id: PathId,
     data: ListPatch,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -46,7 +47,7 @@ def update_list(
 
 @router.delete("/{list_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_list(
-    list_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    list_id: PathId, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> None:
     """Solo el propietario; la lleva a la papelera 30 días (RF-18). «Mis tareas» no se elimina (409)."""
     lists.delete_list(db, user, list_id)
@@ -54,7 +55,7 @@ def delete_list(
 
 @router.post("/{list_id}/restore", response_model=ListOut)
 def restore_list(
-    list_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    list_id: PathId, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ):
     """Solo su propietario la saca de la papelera, con todas sus tareas (RF-18)."""
     return lists.restore_list(db, user, list_id)
@@ -62,15 +63,15 @@ def restore_list(
 
 @router.get("/{list_id}/members", response_model=list[MemberOut])
 def read_members(
-    list_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    list_id: PathId, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ):
     return lists.members(db, get_list_for_member(db, list_id, user))
 
 
 @router.get("/{list_id}/activity", response_model=list[ActivityOut])
 def read_activity(
-    list_id: int,
-    task_id: int | None = None,
+    list_id: PathId,
+    task_id: QueryId | None = None,
     limit: int = Query(activity.DEFAULT_LIMIT, ge=1, le=200),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),

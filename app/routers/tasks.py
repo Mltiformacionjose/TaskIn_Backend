@@ -9,6 +9,7 @@ from fastapi import status as http_status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.core.ids import PathId
 from app.dependencies.auth import get_current_user
 from app.models import User
 from app.schemas.tasks import TaskCreateIn, TaskOut, TaskPatch, TaskStatus
@@ -19,7 +20,7 @@ router = APIRouter(tags=["tasks"])
 
 @router.get("/lists/{list_id}/tasks", response_model=list[TaskOut])
 def read_tasks(
-    list_id: int,
+    list_id: PathId,
     status: TaskStatus | None = None,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -30,7 +31,7 @@ def read_tasks(
 
 @router.post("/lists/{list_id}/tasks", status_code=http_status.HTTP_201_CREATED, response_model=TaskOut)
 def create_task(
-    list_id: int,
+    list_id: PathId,
     data: TaskCreateIn,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -39,13 +40,13 @@ def create_task(
 
 
 @router.get("/tasks/{task_id}", response_model=TaskOut)
-def read_task(task_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def read_task(task_id: PathId, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return tasks.get_task(db, user, task_id)
 
 
 @router.patch("/tasks/{task_id}", response_model=TaskOut)
 def update_task(
-    task_id: int,
+    task_id: PathId,
     data: TaskPatch,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -56,13 +57,13 @@ def update_task(
 
 @router.delete("/tasks/{task_id}", status_code=http_status.HTTP_204_NO_CONTENT)
 def delete_task(
-    task_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    task_id: PathId, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> None:
     """La lleva a la papelera 30 días (RF-30)."""
     tasks.delete_task(db, user, task_id)
 
 
 @router.post("/tasks/{task_id}/restore", response_model=TaskOut)
-def restore_task(task_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def restore_task(task_id: PathId, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Cualquier miembro de la lista la saca de la papelera (RF-30)."""
     return tasks.restore_task(db, user, task_id)

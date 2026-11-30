@@ -5,6 +5,7 @@ from fastapi import status as http_status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.core.ids import PathId
 from app.dependencies.auth import get_current_user
 from app.models import User
 from app.schemas.invitations import InvitationCreateIn, InvitationOut
@@ -20,7 +21,7 @@ router = APIRouter(tags=["invitations"])
     response_model=InvitationOut,
 )
 def invite(
-    list_id: int,
+    list_id: PathId,
     data: InvitationCreateIn,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -31,7 +32,7 @@ def invite(
 
 @router.get("/lists/{list_id}/invitations", response_model=list[InvitationOut])
 def read_sent_invitations(
-    list_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    list_id: PathId, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ):
     """Pendientes de una lista (solo el propietario), para poder cancelarlas."""
     return invitations.sent_invitations(db, user, list_id)
@@ -41,8 +42,8 @@ def read_sent_invitations(
     "/lists/{list_id}/invitations/{invitation_id}", status_code=http_status.HTTP_204_NO_CONTENT
 )
 def cancel_invitation(
-    list_id: int,
-    invitation_id: int,
+    list_id: PathId,
+    invitation_id: PathId,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> None:
@@ -51,8 +52,8 @@ def cancel_invitation(
 
 @router.delete("/lists/{list_id}/members/{user_id}", status_code=http_status.HTTP_204_NO_CONTENT)
 def remove_member(
-    list_id: int,
-    user_id: int,
+    list_id: PathId,
+    user_id: PathId,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> None:
@@ -62,7 +63,7 @@ def remove_member(
 
 @router.post("/lists/{list_id}/leave", status_code=http_status.HTTP_204_NO_CONTENT)
 def leave_list(
-    list_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    list_id: PathId, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> None:
     """Abandonar una lista compartida (RF-13); el propietario debe transferirla antes."""
     invitations.leave(db, user, list_id)
@@ -70,7 +71,7 @@ def leave_list(
 
 @router.post("/lists/{list_id}/transfer", response_model=ListOut)
 def transfer_list(
-    list_id: int,
+    list_id: PathId,
     data: TransferIn,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -89,13 +90,13 @@ def read_received_invitations(
 
 @router.post("/invitations/{invitation_id}/accept", response_model=InvitationOut)
 def accept_invitation(
-    invitation_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    invitation_id: PathId, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ):
     return invitations.accept(db, user, invitation_id)
 
 
 @router.post("/invitations/{invitation_id}/reject", response_model=InvitationOut)
 def reject_invitation(
-    invitation_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    invitation_id: PathId, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ):
     return invitations.reject(db, user, invitation_id)
