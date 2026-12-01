@@ -226,3 +226,21 @@ def test_gmail_app_password_spaces_are_removed(monkeypatch: pytest.MonkeyPatch, 
     SmtpMailer()._deliver(MESSAGE)
 
     assert ("login", "taskin@gmail.com", "abcdefghijklmnop") in fake_smtp
+
+
+def test_password_reset_takes_the_same_time_whether_the_account_exists_or_not(api, monkeypatch) -> None:
+    """Con el correo enviado antes de responder, el tiempo delataría qué correos están registrados."""
+    import app.routers.auth as auth_router
+
+    api.person("ana")
+    clock = {"now": 100.0}
+    waits: list[float] = []
+    monkeypatch.setattr(auth_router, "RESET_MIN_SECONDS", 2.5)
+    monkeypatch.setattr(auth_router.time, "monotonic", lambda: clock["now"])
+    monkeypatch.setattr(auth_router.time, "sleep", waits.append)
+
+    for email in ("ana@example.com", "nadie@example.com"):
+        response = api.anonymous().post("/api/v1/auth/password-reset/request", json={"email": email})
+        assert response.status_code == 204
+
+    assert waits == [2.5, 2.5]

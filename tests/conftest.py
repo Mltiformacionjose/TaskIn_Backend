@@ -142,6 +142,12 @@ def api(model_session: Session) -> Generator["ApiPeople", None, None]:
 
 
 @pytest.fixture(autouse=True)
+def _no_reset_padding(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Sin el tiempo mínimo de «¿Has olvidado tu contraseña?» (2,5 s), salvo donde se prueba."""
+    monkeypatch.setattr("app.routers.auth.RESET_MIN_SECONDS", 0.0)
+
+
+@pytest.fixture(autouse=True)
 def _clear_rate_limits() -> Generator[None, None, None]:
     """El límite de intentos vive en memoria: cada prueba empieza sin intentos."""
     from app.core.rate_limit import login_limiter, reset_limiter

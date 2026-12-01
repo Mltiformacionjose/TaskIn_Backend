@@ -1,5 +1,7 @@
 """Rutas de acceso: /auth/* (RF-01 a RF-03). Delegan en services.accounts."""
 
+import time
+
 from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.orm import Session
 
@@ -20,6 +22,17 @@ from app.schemas.accounts import (
 from app.services import accounts
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+# «¿Has olvidado tu contraseña?» tarda siempre al menos esto (2026-12-01). Si existe la cuenta se
+# envía el correo antes de responder (EMAIL_SEND_MODE=inline, Vercel) y tarda ~1 s más: sin este
+# mínimo, el tiempo de respuesta revelaría qué correos están registrados.
+RESET_MIN_SECONDS = 2.5
+
+
+def _wait_until(started: float, seconds: float) -> None:
+    remaining = seconds - (time.monotonic() - started)
+    if remaining > 0:
+        time.sleep(remaining)
 
 
 def _client_ip(request: Request) -> str | None:
@@ -69,12 +82,14 @@ def logout(
 def request_password_reset(
     data: PasswordResetRequestIn, request: Request, db: Session = Depends(get_db)
 ) -> None:
-    """Responde siempre igual, exista o no la cuenta. 429 tras 5 solicitudes en una hora."""
+    """Responde siempre igual y en el mismo tiempo, exista o no la cuenta. 429 tras 5 solicitudes en una hora."""
+    started = time.monotonic()
     limit_keys = rate_limit.keys(_client_ip(request), data.email)
     rate_limit.check(rate_limit.reset_limiter, *limit_keys)
     for key in limit_keys:
         rate_limit.reset_limiter.hit(key)
     accounts.request_password_reset(db, data.email)
+    _wait_until(started, RESET_MIN_SECONDS)
 
 
 @router.post("/verify-email", status_code=status.HTTP_204_NO_CONTENT)
