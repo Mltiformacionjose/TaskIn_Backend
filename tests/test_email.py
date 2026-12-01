@@ -197,3 +197,20 @@ def test_flush_is_harmless_for_mailers_without_background_threads() -> None:
         email_module.flush_emails()
     finally:
         email_module.set_mailer(previous)
+
+
+def test_inline_mode_sends_before_returning_without_threads(monkeypatch: pytest.MonkeyPatch, fake_smtp) -> None:
+    """EMAIL_SEND_MODE=inline (Vercel): el correo ya ha salido cuando `send` termina."""
+    monkeypatch.setattr(settings, "smtp_security", "none")
+    monkeypatch.setattr(settings, "smtp_username", None)
+    monkeypatch.setattr(settings, "email_send_mode", "inline")
+    mailer = SmtpMailer()
+
+    mailer.send(MESSAGE)
+
+    assert ("send", "ana@example.com", "Asunto", "TaskIn <no-reply@example.com>") in fake_smtp
+    assert mailer._threads == []
+
+
+def test_background_mode_is_the_default() -> None:
+    assert type(settings).model_fields["email_send_mode"].default == "background"

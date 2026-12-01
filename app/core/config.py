@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     smtp_security: Literal["none", "starttls", "ssl"] = "none"
     smtp_username: str | None = None
     smtp_password: SecretStr | None = None
+    # background = en un hilo aparte, sin retrasar la respuesta (servidor propio, local).
+    # inline = antes de responder (2026-12-01): en Vercel la función se congela al responder
+    # y un hilo en segundo plano podría no llegar a enviar el correo.
+    email_send_mode: Literal["background", "inline"] = "background"
 
     @property
     def forbidden_database_names(self) -> frozenset[str]:

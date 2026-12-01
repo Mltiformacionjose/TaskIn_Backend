@@ -4,8 +4,10 @@ Dos modos, según EMAIL_BACKEND:
 - `console` (por defecto): el correo se escribe en el registro del servidor.
   Sirve en local y en las pruebas manuales sin proveedor.
 - `smtp`: se envía por SMTP a cualquier proveedor (o a Mailpit en local).
-  El envío va en un hilo aparte: no retrasa la respuesta y, si falla, se
-  registra el error sin romper la petición.
+  Con EMAIL_SEND_MODE=background (por defecto) va en un hilo aparte y no
+  retrasa la respuesta; con `inline` se envía antes de responder (Vercel,
+  donde la función se congela al responder). Si falla, se registra el error
+  sin romper la petición.
 
 Las pruebas sustituyen el emisor con `set_mailer` y nunca envían nada.
 """
@@ -44,12 +46,15 @@ class ConsoleMailer:
 
 
 class SmtpMailer:
-    """Envía por SMTP en un hilo aparte; los fallos solo se registran."""
+    """Envía por SMTP (en un hilo aparte o antes de responder); los fallos solo se registran."""
 
     def __init__(self) -> None:
         self._threads: list[threading.Thread] = []
 
     def send(self, email: Email) -> None:
+        if settings.email_send_mode == "inline":
+            self._deliver(email)
+            return
         thread = threading.Thread(target=self._deliver, args=(email,), daemon=True)
         self._threads = [t for t in self._threads if t.is_alive()] + [thread]
         thread.start()
