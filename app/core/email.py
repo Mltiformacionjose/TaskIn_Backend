@@ -71,6 +71,7 @@ class SmtpMailer:
         message["To"] = email.to
         message["Subject"] = email.subject
         message.set_content(email.text)
+        logger.info("Enviando el correo «%s» (modo %s)…", email.subject, settings.email_send_mode)
         try:
             if settings.smtp_security == "ssl":
                 server: smtplib.SMTP = smtplib.SMTP_SSL(
@@ -94,6 +95,8 @@ class SmtpMailer:
         except (OSError, smtplib.SMTPException):
             # Sin datos personales en el registro: solo el asunto y el error.
             logger.exception("No se pudo enviar el correo «%s».", email.subject)
+        else:
+            logger.info("Correo «%s» enviado.", email.subject)
 
 
 def _default_mailer() -> Mailer:

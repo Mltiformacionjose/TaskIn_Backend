@@ -78,6 +78,20 @@ def test_smtp_mailer_uses_starttls_and_login(monkeypatch: pytest.MonkeyPatch, fa
     ]
 
 
+def test_smtp_mailer_logs_each_delivery_without_the_address(
+    monkeypatch: pytest.MonkeyPatch, fake_smtp, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(settings, "smtp_security", "none")
+    monkeypatch.setattr(settings, "email_send_mode", "inline")
+
+    with caplog.at_level(logging.INFO, logger="app.core.email"):
+        SmtpMailer()._deliver(MESSAGE)
+
+    assert "Enviando el correo «Asunto» (modo inline)" in caplog.text
+    assert "Correo «Asunto» enviado." in caplog.text
+    assert "ana@example.com" not in caplog.text
+
+
 def test_smtp_mailer_without_credentials_does_not_log_in(monkeypatch: pytest.MonkeyPatch, fake_smtp) -> None:
     monkeypatch.setattr(settings, "smtp_security", "none")
     monkeypatch.setattr(settings, "smtp_username", None)
