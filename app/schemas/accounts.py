@@ -2,7 +2,7 @@
 y eliminación de la cuenta.
 
 Los límites copian el modelo de datos v0.6 (users.username varchar(50),
-users.email varchar(255)) y la contraseña mínima de 12 caracteres (RN-01,
+users.email varchar(255)) y la contraseña mínima de 8 caracteres (RN-01,
 CA-01). Los textos se recortan antes de validar.
 """
 
@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 
 # Comprobación sencilla de forma, la misma que el frontend.
 EMAIL_PATTERN = r"^[^\s@]+@[^\s@]+\.[^\s@]+$"
-PASSWORD_MIN = 12
+PASSWORD_MIN = 8
 # Límite alto para que nadie envíe contraseñas enormes a Argon2.
 PASSWORD_MAX = 128
 
