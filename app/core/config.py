@@ -1,5 +1,6 @@
 """Configuración de la aplicación leída desde variables de entorno."""
 
+import logging
 from pathlib import Path
 from typing import Literal
 
@@ -8,7 +9,25 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
 
+logger = logging.getLogger("app.config")
+
 BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+# Correo (2026-12-01): un valor mal escrito en el panel de Vercel no debe tumbar la API entera.
+# Se aceptan mayúsculas, espacios y comillas; lo que siga sin ser válido se registra y se usa el
+# valor por defecto (el correo se queda en el registro o con su puerto por defecto).
+EMAIL_CHOICES: dict[str, tuple[str, ...]] = {
+    "email_backend": ("console", "smtp"),
+    "email_send_mode": ("background", "inline"),
+    "smtp_security": ("none", "starttls", "ssl"),
+}
+EMAIL_DEFAULTS = {"email_backend": "console", "email_send_mode": "background", "smtp_security": "none", "smtp_port": 1025}
+EMAIL_ALIASES = {"tls": "starttls", "start_tls": "starttls"}
+
+
+def _clean(value: object) -> object:
+    """Quita espacios y comillas de alrededor de un texto."""
+    return value.strip().strip("\"'").strip() if isinstance(value, str) else value
 ENV_FILE = BACKEND_DIR / ".env"
 
 TEST_DATABASE_NAME = "taskin_test"
@@ -76,6 +95,36 @@ class Settings(BaseSettings):
     def migration_database_url(self) -> str:
         """URL para Alembic: la directa si existe (Neon recomienda no migrar por el pooler)."""
         return self.database_url_unpooled or self.database_url
+
+    @field_validator("email_backend", "email_send_mode", "smtp_security", mode="before")
+    @classmethod
+    def _tolerant_email_choice(cls, value: object, info) -> object:
+        """«SMTP», « smtp », "smtp" → smtp; «tls» → starttls; lo demás, el valor por defecto."""
+        cleaned = _clean(value)
+        if isinstance(cleaned, str):
+            cleaned = EMAIL_ALIASES.get(cleaned.lower(), cleaned.lower())
+            if cleaned in EMAIL_CHOICES[info.field_name]:
+                return cleaned
+        default = EMAIL_DEFAULTS[info.field_name]
+        logger.error(
+            "%s=%r no es válido (%s): se usa %r.",
+            info.field_name.upper(), value, " / ".join(EMAIL_CHOICES[info.field_name]), default,
+        )
+        return default
+
+    @field_validator("smtp_port", mode="before")
+    @classmethod
+    def _tolerant_smtp_port(cls, value: object) -> object:
+        cleaned = _clean(value)
+        if isinstance(cleaned, int) or (isinstance(cleaned, str) and cleaned.isdigit()):
+            return int(cleaned)
+        logger.error("SMTP_PORT=%r no es un número: se usa %d.", value, EMAIL_DEFAULTS["smtp_port"])
+        return EMAIL_DEFAULTS["smtp_port"]
+
+    @field_validator("email_from", "smtp_host", "smtp_username", mode="before")
+    @classmethod
+    def _strip_email_text(cls, value: object) -> object:
+        return _clean(value)
 
     @field_validator("database_url", "database_url_unpooled", "test_database_url", mode="before")
     @classmethod

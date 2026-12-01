@@ -214,3 +214,15 @@ def test_inline_mode_sends_before_returning_without_threads(monkeypatch: pytest.
 
 def test_background_mode_is_the_default() -> None:
     assert type(settings).model_fields["email_send_mode"].default == "background"
+
+
+def test_gmail_app_password_spaces_are_removed(monkeypatch: pytest.MonkeyPatch, fake_smtp) -> None:
+    """Google muestra la contraseña de aplicación como «abcd efgh ijkl mnop»."""
+    monkeypatch.setattr(settings, "smtp_host", "smtp.gmail.com")
+    monkeypatch.setattr(settings, "smtp_security", "starttls")
+    monkeypatch.setattr(settings, "smtp_username", "taskin@gmail.com")
+    monkeypatch.setattr(settings, "smtp_password", SecretStr(" abcd efgh ijkl mnop "))
+
+    SmtpMailer()._deliver(MESSAGE)
+
+    assert ("login", "taskin@gmail.com", "abcdefghijklmnop") in fake_smtp

@@ -84,7 +84,10 @@ class SmtpMailer:
             with server:
                 if settings.smtp_security == "starttls":
                     server.starttls(context=ssl.create_default_context())
-                password = settings.smtp_password.get_secret_value() if settings.smtp_password else ""
+                password = settings.smtp_password.get_secret_value().strip() if settings.smtp_password else ""
+                if settings.smtp_host.lower().endswith("gmail.com"):
+                    # Google muestra la contraseña de aplicación en grupos («abcd efgh ijkl mnop»).
+                    password = password.replace(" ", "")
                 if settings.smtp_username and password:
                     server.login(settings.smtp_username, password)
                 server.send_message(message)

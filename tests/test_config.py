@@ -232,3 +232,39 @@ def test_migrations_use_database_url_without_an_unpooled_url(
 def test_other_postgresql_drivers_are_still_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValidationError):
         build_settings(monkeypatch, DATABASE_URL="postgresql+psycopg2://taskin@localhost/taskin_dev")
+
+
+# Correo (2026-12-01): un valor mal escrito en Vercel no debe tumbar la API.
+def _email_settings(**env):
+    return Settings(_env_file=None, database_url="postgresql://u:p@localhost/taskin_dev", **env)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("SMTP", "smtp"), (' "smtp" ', "smtp"), ("Smtp", "smtp"), ("correo", "console")],
+)
+def test_email_backend_is_tolerant_and_never_fatal(raw, expected) -> None:
+    assert _email_settings(email_backend=raw).email_backend == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"), [("STARTTLS", "starttls"), ("tls", "starttls"), ("'ssl'", "ssl"), ("raro", "none")]
+)
+def test_smtp_security_is_tolerant_and_never_fatal(raw, expected) -> None:
+    assert _email_settings(smtp_security=raw).smtp_security == expected
+
+
+@pytest.mark.parametrize(("raw", "expected"), [("Inline", "inline"), ("ahora", "background")])
+def test_email_send_mode_is_tolerant_and_never_fatal(raw, expected) -> None:
+    assert _email_settings(email_send_mode=raw).email_send_mode == expected
+
+
+@pytest.mark.parametrize(("raw", "expected"), [(" 587 ", 587), ("", 1025), ("puerto", 1025), (465, 465)])
+def test_smtp_port_is_tolerant_and_never_fatal(raw, expected) -> None:
+    assert _email_settings(smtp_port=raw).smtp_port == expected
+
+
+def test_email_texts_lose_surrounding_quotes_and_spaces() -> None:
+    settings = _email_settings(email_from=' "TaskIn <taskin@example.com>" ', smtp_host=" smtp.gmail.com ")
+    assert settings.email_from == "TaskIn <taskin@example.com>"
+    assert settings.smtp_host == "smtp.gmail.com"
