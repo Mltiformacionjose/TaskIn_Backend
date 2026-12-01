@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.core import rate_limit
+from app.core.config import settings
 from app.core.errors import ApiError
 from app.db.session import get_db
 from app.dependencies.auth import clear_session_cookie, get_current_session, set_session_cookie
@@ -22,7 +23,12 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 def _client_ip(request: Request) -> str | None:
-    """IP de la conexión. Detrás de un proxy habrá que leer X-Forwarded-For (despliegue)."""
+    """IP del cliente: la de CLIENT_IP_HEADER si se configuró (proxy), o la de la conexión."""
+    if settings.client_ip_header:
+        forwarded = request.headers.get(settings.client_ip_header, "")
+        first = forwarded.split(",")[0].strip()
+        if first:
+            return first
     return request.client.host if request.client else None
 
 

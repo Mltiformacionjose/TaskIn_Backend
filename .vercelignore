@@ -1,0 +1,11 @@
+# Lo que Vercel no necesita para ejecutar la API (app/main.py + requirements.txt).
+.venv/
+tests/
+pytest.ini
+.pytest_cache/
+# Configuración del CLI de Neon (solo en local).
+node_modules/
+package.json
+package-lock.json
+neon.ts
+.neon

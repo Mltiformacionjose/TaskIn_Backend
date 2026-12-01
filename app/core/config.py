@@ -46,6 +46,13 @@ class Settings(BaseSettings):
     # Cookie de sesión solo por HTTPS. false en local (http://localhost); true en producción.
     cookie_secure: bool = False
     database_denylist: str = ""
+    # Despliegue (Vercel): secreto de las tareas programadas (/api/v1/jobs/*), que el
+    # programador envía como «Authorization: Bearer <secreto>». Vacío = rutas desactivadas.
+    cron_secret: SecretStr | None = None
+    # Detrás de un proxy, todas las peticiones llegan desde la misma IP. Si se indica una
+    # cabecera (p. ej. x-forwarded-for), el límite de intentos usa la primera IP de ella.
+    # Solo con un proxy que la fije siempre; si no, el cliente podría inventarla.
+    client_ip_header: str = ""
     # Correo (RF-34, AT-05). console = al registro del servidor; smtp = envío real.
     email_backend: Literal["console", "smtp"] = "console"
     email_from: str = "TaskIn <no-reply@taskin.local>"

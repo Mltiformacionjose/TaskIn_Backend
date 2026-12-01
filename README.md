@@ -84,6 +84,25 @@ python -m alembic downgrade base  # deshace todo (borra las tablas y sus datos)
 
 Las pruebas no usan las migraciones: crean las tablas en esquemas temporales de `taskin_test`.
 
+## Despliegue en Vercel
+
+El backend y el frontend son **dos proyectos de Vercel**, uno por repositorio. Vercel detecta FastAPI en `app/main.py` e instala `requirements.txt` con Python 3.14 (`.python-version`). `vercel.json` fija la región de Frankfurt (`fra1`, la misma que Neon) y dos tareas diarias, en hora UTC: vaciar la papelera (03:00) y los avisos de tareas vencidas (07:00). Vercel las lanza con un GET a `/api/v1/jobs/purge-trash` y `/api/v1/jobs/due-emails` con `Authorization: Bearer <CRON_SECRET>`; sin `CRON_SECRET` esas rutas no existen (en local se siguen usando `python -m app.jobs.*`).
+
+Vercel → Add New → Project → este repositorio (Framework: FastAPI). Variables de entorno:
+
+| Variable | Valor |
+|---|---|
+| `DATABASE_URL` | URL de Neon **con pooler**, rama `production` |
+| `FRONTEND_ORIGIN` | `https://<dominio-del-frontend>` (sin barra final) |
+| `COOKIE_SECURE` | `true` |
+| `CRON_SECRET` | cadena larga y aleatoria |
+| `CLIENT_IP_HEADER` | `x-forwarded-for` (IP real para el límite de intentos) |
+| `EMAIL_BACKEND` | `console`: los correos quedan en los registros de Vercel |
+
+Las migraciones no se ejecutan en Vercel. Cuando cambien, se aplican desde un equipo a la rama `production` (con su `DATABASE_URL_UNPOOLED`): `python -m alembic upgrade head`.
+
+**Ramas de Neon:** `production` es solo para la web publicada. Para desarrollar se usa la rama `dev` (copia de `production` del 2026-11-30): `neon checkout dev` escribe sus URLs en `.env`.
+
 ## Estructura del proyecto
 
 ```

@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "fastapi",
+  "regions": ["fra1"],
+  "crons": [
+    { "path": "/api/v1/jobs/purge-trash", "schedule": "0 3 * * *" },
+    { "path": "/api/v1/jobs/due-emails", "schedule": "0 7 * * *" }
+  ]
+}
