@@ -1,118 +1,172 @@
-# TaskIn — Backend
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Mltiformacionjose/TaskIn_Frontend/main/public/icons/icon-192.png" alt="" width="88" height="88">
+</p>
 
-TaskIn es una aplicación web de gestión de tareas y listas personales y compartidas. Este repositorio contiene el **backend**: la API, la lógica de negocio y el acceso a datos. El frontend vive en otro repositorio y se comunica con este por HTTP; **nunca accede directamente a PostgreSQL**.
+<h1 align="center">TaskIn · API</h1>
 
-> **Estado real (2026-11-26):** hay infraestructura, modelos ORM, migraciones, las **cuentas** (registro, acceso, cierre de sesión, perfil, ajustes y recuperación de contraseña), las **listas** (crear, listar con su resumen, ver, borrar y miembros) las **tareas** (crear, listar con filtro por estado y orden por fecha, ver, editar, cambiar estado, responsables y borrar), las **invitaciones** (invitar por correo o usuario, aceptar, rechazar, cancelar y expulsar), los **avisos** (asignación, vencimiento e invitación) y el **dashboard** personal. El inicio de sesión y la recuperación tienen límite de intentos (429). Existen la aplicación FastAPI con el router `/api/v1`, CORS, CSRF y el formato de error único, la configuración, la conexión a PostgreSQL, las migraciones `0001` y `0002` de Alembic, los modelos ORM de las 7 tablas del modelo de datos v0.6 (**definitivo**, en `TaskIn-Documentation/11-backend/database/`) y sus pruebas. Las sesiones siguen ADR-0008 (Aceptada): cookie opaca y tabla `user_sessions`. Endpoints: los 27 del contrato más `GET /lists/{list_id}/invitations` (P-31) y `GET /me/tasks` (P-34) los cinco de los deseables de P-35 (editar, abandonar y transferir listas, perfil y contraseña) y los cuatro de P-37 y P-39 (verificar el correo, reenviar el enlace, estadísticas e historial): 38, más los cuatro de los requisitos posteriores (papelera, recuperar lista y tarea, eliminar la cuenta): 42, todos implementados. Las migraciones `0003` y `0004` son las propuestas de modelo v0.7 y v0.8 (pendientes de la profesora). Tareas diarias (cron o Programador de tareas): `python -m app.jobs.due_emails` (correos de vencimiento, RF-35) y `python -m app.jobs.purge_trash` (vacía la papelera a los 30 días).
->
-> El nombre del proyecto es TaskIn (ADR-0012). Las bases locales son `taskin_dev` y `taskin_test` y el rol es `taskin`.
+<p align="center">
+  <strong>El motor de TaskIn:</strong> cuentas, listas compartidas, tareas, avisos y correo,<br>
+  con la seguridad y las reglas del negocio en un solo lugar.
+</p>
 
-## Responsabilidad
+<p align="center">
+  <a href="https://task-in-frontend.vercel.app"><strong>Abrir TaskIn →</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/Mltiformacionjose/TaskIn_Frontend">Frontend</a>
+  &nbsp;·&nbsp;
+  <a href="#para-desarrolladores">Para desarrolladores</a>
+</p>
 
-Exponer la API, validar entradas, aplicar reglas de negocio, autorizar y comunicarse con PostgreSQL. Ver ARCHITECTURE_BACKEND (`TaskIn-Documentation/11-backend/ARCHITECTURE_BACKEND.md`).
+<p align="center">
+  <img alt="Python 3.14" src="https://img.shields.io/badge/Python-3.14-3776ab?logo=python&logoColor=white">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.162-009688?logo=fastapi&logoColor=white">
+  <img alt="PostgreSQL 18" src="https://img.shields.io/badge/PostgreSQL-18-4169e1?logo=postgresql&logoColor=white">
+  <img alt="546 pruebas" src="https://img.shields.io/badge/pruebas-546-2e7d32">
+  <img alt="Desplegado en Vercel" src="https://img.shields.io/badge/Vercel-Frankfurt-000?logo=vercel">
+</p>
 
-## Tecnologías
+## Qué es
 
-Python, FastAPI 0.162.7, Uvicorn 0.54.0, SQLAlchemy 2.1.8, Psycopg 3.3.9, Alembic 1.20.1, pydantic-settings 2.16.3, pytest 9.2.0, pytest-bdd 9.0.1, httpx 0.28.1. Base de datos: **PostgreSQL 18**.
+[TaskIn](https://task-in-frontend.vercel.app) es una aplicación web para organizar tareas personales y de grupo. Este repositorio es su **API**: la parte que no se ve. Guarda los datos, decide quién puede ver y cambiar cada cosa, envía los correos y hace las tareas diarias de mantenimiento.
 
-## Requisitos previos
+La interfaz vive en el [frontend](https://github.com/Mltiformacionjose/TaskIn_Frontend) y habla con esta API por HTTP. Nunca toca la base de datos directamente.
 
-- Python 3 reciente (el proyecto se ha usado con Python 3.14; la versión mínima no está documentada).
-- PostgreSQL 18 en marcha con dos bases vacías: `taskin_dev` para desarrollo y `taskin_test` para pruebas.
-- Un rol de base de datos con permisos sobre ambas bases (sin privilegios de superusuario).
+```mermaid
+flowchart LR
+    A["Navegador"] -->|HTTPS| B["Frontend<br/>Next.js · Vercel"]
+    B -->|"/api/v1"| C["API<br/>FastAPI · Vercel"]
+    C --> D[("PostgreSQL<br/>Neon · Frankfurt")]
+    C -->|SMTP| E["Correo<br/>Gmail"]
+    F["Cron de Vercel"] -->|"cada día"| C
+```
 
-## Instalación (PowerShell, desde esta carpeta)
+## Lo que hace
+
+| | |
+|---|---|
+| 👤 **Cuentas** | Registro, inicio de sesión, confirmación del correo, recuperación de contraseña, cambio de usuario, correo o contraseña, y eliminar la cuenta. |
+| 📋 **Listas** | Personales o compartidas, con historial de cambios, fecha límite obligatoria si la lista lo pide, y transferir o abandonar listas. |
+| ✅ **Tareas** | Estados, fechas, varios responsables, búsqueda rápida y una papelera que guarda lo borrado 30 días. |
+| ✉️ **Invitaciones** | Por usuario o por correo: aceptar, rechazar, cancelar y expulsar. Solo el propietario decide. |
+| 🔔 **Avisos y correo** | Avisos de asignación, vencimiento e invitación, también por correo si la persona los activa. |
+| 📊 **Resumen y estadísticas** | El panel de Inicio, «mis tareas» de todas las listas y la evolución semanal. |
+| ⏰ **Mantenimiento diario** | Cada día vacía la papelera antigua y envía los avisos de tareas vencidas. |
+
+**45 rutas** documentadas en `/docs` (OpenAPI) y en el contrato de la API.
+
+## Seguridad, de serie
+
+- **Contraseñas** cifradas con **Argon2id**. Nunca se guardan ni se registran tal cual.
+- **Sesiones** con cookie opaca `HttpOnly` y `Secure`, guardada en la base de datos, de 7 días como máximo. Cambiar la contraseña cierra las demás sesiones.
+- **CSRF y CORS:** solo se aceptan cambios desde el dominio de TaskIn.
+- **Límite de intentos** en el inicio de sesión y la recuperación de contraseña (429).
+- **Sin pistas para curiosos:** la recuperación responde igual, y tarda lo mismo, exista o no la cuenta. Así no se puede averiguar qué correos están registrados.
+- **Acceso por pertenencia:** cada consulta filtra por las listas de las que eres miembro. Nadie ve lo que no es suyo.
+- **Cabeceras de seguridad** en todas las respuestas, y la API con una CSP que lo prohíbe todo y `no-store`.
+- **Datos en Europa:** la API y la base de datos funcionan en Frankfurt.
+
+---
+
+## Para desarrolladores
+
+### Tecnologías
+
+Python 3.14, FastAPI 0.162.7, Uvicorn 0.54.0, SQLAlchemy 2.1.8, Psycopg 3.3.9, Alembic 1.20.1, pydantic-settings 2.16.3, pwdlib (Argon2), y pytest 9.2.0 con pytest-bdd 9.0.1. Base de datos: **PostgreSQL 18**, Neon en producción.
+
+### Puesta en marcha
+
+Necesitas Python 3.14 y PostgreSQL 18 con dos bases vacías, `taskin_dev` y `taskin_test`, y un rol sin privilegios de superusuario con permisos sobre ambas. También puedes usar una rama de Neon para desarrollar.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-```
-
-## Variables de entorno
-
-Copia `.env.example` a `.env` y sustituye los marcadores. **Nunca subas `.env` ni escribas credenciales reales en documentos.**
-
-| Variable | Obligatoria | Descripción |
-|---|---|---|
-| `DATABASE_URL` | Sí | `postgresql+psycopg://USUARIO:CLAVE@host:puerto/base_de_desarrollo` |
-| `TEST_DATABASE_URL` | Solo para pruebas de integración | Debe apuntar exactamente a la base `taskin_test` y ser distinta de `DATABASE_URL` |
-| `FRONTEND_ORIGIN` | No (por defecto `http://localhost:3000`) | Origen del frontend; aún no se usa en CORS |
-| `DATABASE_DENYLIST` | No | Otras bases de tu equipo que TaskIn nunca debe usar, separadas por comas (por ejemplo, las de otros proyectos). `postgres` siempre está bloqueada. Si una URL apunta a una de ellas, la aplicación no arranca |
-
-Pendientes de decisión, aún sin definir: `SECRET_KEY`, correo electrónico, CORS/SameSite/CSRF.
-
-## PostgreSQL
-
-Versión principal: 18 (decisión ADR-0001). El proyecto **no crea el esquema** ni ejecuta migraciones; la configuración concreta de tu instalación (puerto, roles, rutas) es local y no se documenta aquí. Para comprobar la conexión:
-
-```powershell
-python -m app.db.check          # base de desarrollo (SELECT 1)
-python -m app.db.check --test   # base de pruebas
-```
-
-## Arranque local
-
-```powershell
+Copy-Item .env.example .env          # y sustituye los marcadores
+python -m alembic upgrade head       # crea las tablas en DATABASE_URL
 python -m uvicorn app.main:app --reload
 ```
 
-La API queda en `http://localhost:8000/api/v1` (la que espera el frontend) y la documentación interactiva en `/docs` y `/openapi.json`, que es la fuente técnica del contrato (ADR-0009; guía en `TaskIn-Documentation/11-backend/API_CONTRACT.md`). Las peticiones que cambian datos deben llevar la cabecera `Origin` igual a `FRONTEND_ORIGIN` (protección CSRF): desde `/docs` darán 403. Correo (RF-34): con `EMAIL_BACKEND=console` (por defecto) los correos de recuperación y de asignación aparecen en la consola del servidor; con `EMAIL_BACKEND=smtp` y los `SMTP_*` de `.env.example` se envían de verdad. Para verlos en local sin proveedor, [Mailpit](https://mailpit.axllent.org) (`SMTP_PORT=1025`, bandeja en `http://localhost:8025`).
+La API queda en `http://localhost:8000/api/v1`, y la documentación interactiva en `/docs`. Las peticiones que cambian datos deben llevar un `Origin` igual a `FRONTEND_ORIGIN` (CSRF). Para probarlas desde `/docs`, pon `DOCS_ORIGIN=http://localhost:8000`, solo en desarrollo.
 
-## Pruebas
+<details>
+<summary><strong>Variables de entorno</strong></summary>
+
+Todas están explicadas en `.env.example`. **Nunca subas `.env` ni escribas credenciales reales en documentos.**
+
+| Variable | Para qué sirve |
+|---|---|
+| `DATABASE_URL` | Base de la aplicación. En Neon, la URL **con pooler**. |
+| `DATABASE_URL_UNPOOLED` | Solo Neon: conexión directa, la que usan las migraciones. |
+| `TEST_DATABASE_URL` | Base `taskin_test` para las pruebas. Siempre un PostgreSQL local, nunca Neon. |
+| `FRONTEND_ORIGIN` | Dominio del frontend (CORS y CSRF). Por defecto `http://localhost:3000`. |
+| `COOKIE_SECURE` | `true` en producción (cookie solo por HTTPS). |
+| `EMAIL_BACKEND` | `console`: los correos se escriben en el registro. `smtp`: se envían de verdad. |
+| `EMAIL_SEND_MODE` | `background` (por defecto) o `inline`, que en Vercel es obligatorio. |
+| `EMAIL_FROM`, `SMTP_*` | Remitente y servidor SMTP (host, puerto, `starttls`/`ssl`/`none`, usuario y contraseña). |
+| `CRON_SECRET` | Activa las rutas `/jobs/*` de las tareas diarias. Sin él, no existen. |
+| `CLIENT_IP_HEADER` | En Vercel, `x-forwarded-for`: la IP real para el límite de intentos. |
+| `DOCS_ORIGIN` | Solo desarrollo: permite cambiar datos desde `/docs`. |
+| `DATABASE_DENYLIST` | Otras bases de tu equipo que TaskIn nunca debe tocar. `postgres` siempre está bloqueada. |
+
+Para ver los correos en local sin un proveedor real, usa [Mailpit](https://mailpit.axllent.org): `EMAIL_BACKEND=smtp`, `SMTP_PORT=1025`, `SMTP_SECURITY=none`, y la bandeja en `http://localhost:8025`.
+</details>
+
+### Pruebas
 
 ```powershell
-python -m pytest                       # todas (integración requiere PostgreSQL)
+python -m pytest                       # todas (las de integración necesitan PostgreSQL)
 python -m pytest -m "not integration"  # sin base de datos
 ```
 
-Detalle en TESTING_BACKEND (`TaskIn-Documentation/11-backend/TESTING_BACKEND.md`). Este README no afirma que las pruebas pasen.
+**Calidad (2026-12-01):** pasan las 546 pruebas (unitarias, de integración, de API y escenarios Gherkin). GitHub Actions las repite en cada cambio contra un PostgreSQL 18 temporal. Las pruebas nunca envían correos ni usan las migraciones: crean las tablas en esquemas temporales de `taskin_test`.
 
-GitHub Actions (`.github/workflows/ci.yml`) ejecuta todas las pruebas en cada cambio contra un PostgreSQL 18 temporal (bases `taskin_dev` y `taskin_test`, como en local).
+<details>
+<summary><strong>Migraciones</strong></summary>
 
-Todas las respuestas llevan cabeceras de seguridad (`app/core/security_headers.py`): `nosniff`, `X-Frame-Options: DENY` y `Referrer-Policy`; las de `/api/v1`, además, una CSP que lo prohíbe todo y `Cache-Control: no-store`.
+Alembic toma la URL de `DATABASE_URL_UNPOOLED` si existe, y si no, la de `DATABASE_URL`.
 
-## Migraciones
-
-Alembic toma la URL de `DATABASE_URL`. La migración `0001` crea las seis primeras tablas de los modelos ORM, la `0002` la tabla `user_sessions` (modelo definitivo v0.6), la `0003` la verificación del correo y `activities` (propuesta v0.7) y la `0004` la papelera, el borrado de cuenta y los ajustes (propuesta v0.8; ver DATABASE_DESIGN, `TaskIn-Documentation/11-backend/DATABASE_DESIGN.md`); `tests/test_migrations.py` comprueba en un esquema temporal de `taskin_test` que crea lo mismo que los modelos y que se puede deshacer.
+| Migración | Qué añade |
+|---|---|
+| `0001` | Las seis tablas iniciales |
+| `0002` | Sesiones (`user_sessions`) |
+| `0003` | Verificación del correo e historial (`activities`) |
+| `0004` | Papelera, eliminación de cuenta y ajustes |
 
 ```powershell
-python -m alembic upgrade head    # aplica las migraciones a DATABASE_URL
-python -m alembic current         # revisión aplicada (0004 (head))
+python -m alembic upgrade head    # aplica las migraciones
+python -m alembic current         # revisión aplicada: 0004 (head)
 python -m alembic check           # "No new upgrade operations detected."
-python -m alembic downgrade base  # deshace todo (borra las tablas y sus datos)
 ```
 
-Las pruebas no usan las migraciones: crean las tablas en esquemas temporales de `taskin_test`.
+`tests/test_migrations.py` comprueba que crean lo mismo que los modelos y que se pueden deshacer.
+</details>
 
-## Despliegue en Vercel
+<details>
+<summary><strong>Despliegue en Vercel</strong></summary>
 
-El backend y el frontend son **dos proyectos de Vercel**, uno por repositorio. Vercel detecta FastAPI en `app/main.py` e instala `requirements.txt` con Python 3.14 (`.python-version`). `vercel.json` fija la región de Frankfurt (`fra1`, la misma que Neon) y dos tareas diarias, en hora UTC: vaciar la papelera (03:00) y los avisos de tareas vencidas (07:00). Vercel las lanza con un GET a `/api/v1/jobs/purge-trash` y `/api/v1/jobs/due-emails` con `Authorization: Bearer <CRON_SECRET>`; sin `CRON_SECRET` esas rutas no existen (en local se siguen usando `python -m app.jobs.*`).
+El backend y el frontend son **dos proyectos de Vercel**, uno por repositorio. Vercel detecta FastAPI en `app/main.py` y usa Python 3.14 (`.python-version`). `vercel.json` fija la región de Frankfurt (`fra1`, la misma que Neon) y dos tareas diarias, en hora UTC: vaciar la papelera (03:00) y los avisos de tareas vencidas (07:00). Vercel las lanza con `Authorization: Bearer <CRON_SECRET>`.
 
-Vercel → Add New → Project → este repositorio (Framework: FastAPI). Variables de entorno:
+En producción: `DATABASE_URL` (Neon con pooler, rama `production`), `FRONTEND_ORIGIN`, `COOKIE_SECURE=true`, `CRON_SECRET`, `CLIENT_IP_HEADER=x-forwarded-for`, y el correo con `EMAIL_BACKEND=smtp`, `EMAIL_SEND_MODE=inline` y los `SMTP_*` (Gmail: `smtp.gmail.com`, 587, `starttls` y una contraseña de aplicación).
 
-| Variable | Valor |
-|---|---|
-| `DATABASE_URL` | URL de Neon **con pooler**, rama `production` |
-| `FRONTEND_ORIGIN` | `https://<dominio-del-frontend>` (sin barra final) |
-| `COOKIE_SECURE` | `true` |
-| `CRON_SECRET` | cadena larga y aleatoria |
-| `CLIENT_IP_HEADER` | `x-forwarded-for` (IP real para el límite de intentos) |
-| `EMAIL_BACKEND` | `console`: los correos quedan en los registros de Vercel |
+Las migraciones no se ejecutan en Vercel: se aplican desde un equipo contra la rama `production`. **Ramas de Neon:** `production` es solo para la web publicada. Para desarrollar se usa `dev` (`neon checkout dev` escribe sus URLs en `.env`).
+</details>
 
-Las migraciones no se ejecutan en Vercel. Cuando cambien, se aplican desde un equipo a la rama `production` (con su `DATABASE_URL_UNPOOLED`): `python -m alembic upgrade head`.
-
-**Ramas de Neon:** `production` es solo para la web publicada. Para desarrollar se usa la rama `dev` (copia de `production` del 2026-11-30): `neon checkout dev` escribe sus URLs en `.env`.
-
-## Estructura del proyecto
+<details>
+<summary><strong>Estructura del proyecto</strong></summary>
 
 ```
-app/        main.py, core/ (config, errores, seguridad, CSRF, límite de intentos, correo), db/ (base, sesión, comprobaciones)
-            models/ (8 tablas), schemas/, routers/ (auth, me, lists, tasks, invitations, notifications, dashboard, trash),
-            services/, dependencies/, jobs/ (due_emails, purge_trash)
-alembic/    configuración y migraciones (versions/0001 a 0004)
-tests/      pruebas (unitarias, integración, API, Gherkin de infraestructura)
+app/core/       configuración, errores, seguridad, CSRF, límite de intentos, correo, cabeceras
+app/db/         base, sesión y comprobaciones de conexión
+app/models/     modelos ORM
+app/schemas/    entrada y salida de la API (Pydantic)
+app/routers/    auth, me, lists, tasks, invitations, notifications, dashboard, trash, search, jobs
+app/services/   reglas de negocio
+app/jobs/       tareas diarias (due_emails, purge_trash)
+alembic/        migraciones 0001 a 0004
+tests/          unitarias, integración, API y Gherkin
 ```
+</details>
 
-## Documentación
+### Documentación
 
-Este repositorio no contiene documentación (petición de la profesora; ADR-0002 v0.2). Toda la documentación del proyecto, incluida la técnica del backend, está en la carpeta independiente **TaskIn-Documentation**: `11-backend/` (arquitectura, estructura, pruebas y demás) y el resto de carpetas (requisitos, flujos, dominio, diseño, decisiones).
+Este repositorio no incluye documentación técnica (petición de la profesora, ADR-0002). Toda está en la carpeta independiente **TaskIn-Documentation**: `11-backend/` (arquitectura, contrato de la API, base de datos, seguridad y pruebas) y el resto de carpetas (requisitos, flujos, dominio, diseño y decisiones).
